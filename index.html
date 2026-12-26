@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETHOS 27 — Executive English Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --card: #13161c;
+      --card-2: #191d26;
+      --border: #262c38;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --green: #10b981;
+      --accent: #3b82f6;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 22px;
+    }
+    .brand h1 { font-size: 1.5rem; letter-spacing: 0.08em; font-weight: 700; }
+    .brand span { color: var(--accent); }
+    .brand p { font-size: 0.82rem; color: var(--muted); }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, select, input {
+      font-family: inherit; font-size: 0.85rem; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      padding: 8px 12px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    }
+    .card h2 {
+      font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .kpi-value { font-size: 1.9rem; font-weight: 700; margin-bottom: 4px; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+    .progress-bar { width: 100%; height: 6px; background: var(--card-2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s; }
+
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 600;
+    }
+    .b-red { background: rgba(239,68,68,0.16); color: var(--red); }
+    .b-amber { background: rgba(245,158,11,0.16); color: var(--amber); }
+    .b-green { background: rgba(16,185,129,0.16); color: var(--green); }
+    .b-blue { background: rgba(59,130,246,0.16); color: var(--accent); }
+    .b-purple { background: rgba(139,92,246,0.16); color: var(--purple); }
+    .b-muted { background: rgba(156,163,175,0.16); color: var(--muted); }
+
+    .red-flags-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .red-flags-list li {
+      background: rgba(239,68,68,0.08); border-left: 3px solid var(--red);
+      padding: 8px 12px; border-radius: 6px; font-size: 0.85rem;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+    .cal-day {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+    }
+    .cal-day-header { font-size: 0.8rem; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.78rem; }
+    .mode-btn { padding: 3px 8px; font-size: 0.72rem; border-radius: 6px; min-width: 72px; }
+    .mode-LIVE { background: rgba(16,185,129,0.18); border-color: var(--green); color: var(--green); }
+    .mode-WRITTEN { background: rgba(139,92,246,0.18); border-color: var(--purple); color: var(--purple); }
+    .mode-OFF { background: rgba(156,163,175,0.12); border-color: var(--border); color: var(--muted); }
+
+    .setup-box {
+      max-width: 520px; margin: 60px auto; background: var(--card);
+      border: 1px solid var(--border); border-radius: 14px; padding: 28px;
+    }
+    .setup-box h2 { margin-bottom: 8px; font-size: 1.2rem; }
+    .setup-box p { color: var(--muted); font-size: 0.85rem; margin-bottom: 18px; }
+    .setup-box label { display: block; font-size: 0.8rem; color: var(--muted); margin: 12px 0 4px; }
+    .setup-box input { width: 100%; }
+    .hidden { display: none !important; }
+    .status-toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--card-2);
+      border: 1px solid var(--border); padding: 10px 16px; border-radius: 8px;
+      font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- Setup Modal / Screen -->
+  <div id="setupScreen" class="setup-box hidden">
+    <h2>Connetti <span style="color:var(--accent)">ETHOS 27</span></h2>
+    <p>Inserisci l'URL della tua App web Google Apps Script (termina con <span class="mono">/exec</span>) e il tuo token segreto. Restano salvati solo nel tuo browser.</p>
+    <label for="apiUrlInput">URL Web App (/exec)</label>
+    <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+    <label for="apiTokenInput">SECRET_TOKEN</label>
+    <input id="apiTokenInput" type="password" placeholder="La tua chiave segreta" />
+    <button class="primary" style="width:100%; margin-top:18px;" onclick="saveConfig()">Salva e carica Dashboard</button>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="dashboard" class="hidden">
+    <header>
+      <div class="brand">
+        <h1>ETHOS <span>27</span></h1>
+        <p id="lastUpdated">Caricamento dati…</p>
+      </div>
+      <div class="header-actions">
+        <button onclick="loadData()">↻ Aggiorna</button>
+        <button onclick="resetConfig()">⚙ Config API</button>
+      </div>
+    </header>
+
+    <!-- KPI Row -->
+    <div class="grid-kpi" id="kpiGrid"></div>
+
+    <!-- Charts Row -->
+    <div class="grid-2">
+      <div class="card">
+        <h2>Trend Competenze (scala 1–5 · Target 4.2)</h2>
+        <canvas id="trendChart" height="190"></canvas>
+      </div>
+      <div class="card">
+        <h2>Radar Media Ultime 10 Sessioni</h2>
+        <canvas id="radarChart" height="190"></canvas>
+      </div>
+    </div>
+
+    <!-- Red Flags & Calendario -->
+    <div class="card" style="margin-bottom:20px;">
+      <h2>Red Flags — Errori Ricorrenti Recenti</h2>
+      <ul class="red-flags-list" id="redFlagsList"></ul>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <h2>Calendario Interattivo (clicca per cambiare: LIVE → WRITTEN → OFF)</h2>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+
+    <!-- Glossario -->
+    <div class="card">
+      <h2>
+        <span>Glossario Tecnico</span>
+        <span style="display:flex; gap:8px;">
+          <input id="glossarySearch" type="text" placeholder="Cerca termine…" oninput="renderGlossary()" />
+          <select id="glossaryStatus" onchange="renderGlossary()">
+            <option value="ALL">Tutti gli stati</option>
+            <option value="Nuova">Nuova</option>
+            <option value="Ripassata">Ripassata</option>
+            <option value="Acquisita">Acquisita</option>
+          </select>
+        </span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Termine</th>
+              <th>Ambito</th>
+              <th>Pronuncia</th>
+              <th>Definizione</th>
+              <th>Stato</th>
+            </tr>
+          </thead>
+          <tbody id="glossaryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="status-toast hidden"></div>
+
+<script>
+  let state = { sessioni: [], glossario: [], obiettivi: [], calendario: [] };
+  let trendChart = null, radarChart = null;
+
+  const scoreColor = v => v < 3.5 ? 'var(--red)' : (v < 4.2 ? 'var(--amber)' : 'var(--green)');
+  const scoreBadge = v => v < 3.5 ? 'b-red' : (v < 4.2 ? 'b-amber' : 'b-green');
+
+  function showToast(msg, ms = 2400) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.add('hidden'), ms);
+  }
+
+  function getConfig() {
+    return {
+      url: localStorage.getItem('ethos27_url') || '',
+      token: localStorage.getItem('ethos27_token') || ''
+    };
+  }
+
+  function saveConfig() {
+    const url = document.getElementById('apiUrlInput').value.trim();
+    const token = document.getElementById('apiTokenInput').value.trim();
+    if (!url || !token) return showToast('Inserisci sia URL che token.');
+    localStorage.setItem('ethos27_url', url);
+    localStorage.setItem('ethos27_token', token);
+    init();
+  }
+
+  function resetConfig() {
+    localStorage.removeItem('ethos27_url');
+    localStorage.removeItem('ethos27_token');
+    init();
+  }
+
+  async function init() {
+    const cfg = getConfig();
+    if (!cfg.url || !cfg.token) {
+      document.getElementById('setupScreen').classList.remove('hidden');
+      document.getElementById('dashboard').classList.add('hidden');
+      return;
+    }
+    document.getElementById('setupScreen').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+    await loadData();
+  }
+
+  async function loadData() {
+    const cfg = getConfig();
+    showToast('Sincronizzazione in corso…', 1500);
+    try {
+      const res = await fetch(`${cfg.url}?token=${encodeURIComponent(cfg.token)}`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      state = data;
+      const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString('it-IT') : 'adesso';
+      document.getElementById('lastUpdated').textContent = `Ultimo sync: ${dt} · ${data.sessioni.length} sessioni`;
+      renderKPIs();
+      renderCharts();
+      renderRedFlags();
+      renderCalendar();
+      renderGlossary();
+    } catch (err) {
+      showToast('Errore connessione API: ' + err.message, 4000);
+    }
+  }
+
+  function getTarget(name, fallback) {
+    const row = state.obiettivi.find(o => String(o.Metrica) === name);
+    return row ? Number(row.Target) || fallback : fallback;
+  }
+
+  function avg(arr) {
+    const nums = arr.map(Number).filter(n => !isNaN(n) && n > 0);
+    return nums.length ? nums.reduce((a,b) => a + b, 0) / nums.length : 0;
+  }
+
+  function renderKPIs() {
+    const targetWords = getTarget('Parole_Acquisite', 250);
+    const targetWeekly = getTarget('Sessioni_Settimanali', 8);
+    const targetScore = getTarget('Media_Voti_Executive', 4.2);
+
+    const acquired = state.glossario.filter(g => g.Stato === 'Acquisita').length;
+    const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+    const last7 = state.sessioni.filter(s => new Date(s.Data) >= weekAgo).length;
+
+    const conc = avg(state.sessioni.map(s => s.Conciseness));
+    const prec = avg(state.sessioni.map(s => s.Precision));
+    const execAvg = (conc + prec) / 2;
+
+    const coreCount = state.sessioni.filter(s => s.Categoria === 'Core').length;
+    const corePct = state.sessioni.length ? Math.round((coreCount / state.sessioni.length) * 100) : 0;
+
+    const kpis = [
+      {
+        label: 'Parole Acquisite',
+        val: `${acquired} / ${targetWords}`,
+        sub: `${state.glossario.length} totali nel glossario`,
+        pct: Math.min(100, Math.round((acquired / targetWords) * 100)),
+        color: 'var(--accent)'
+      },
+      {
+        label: 'Sessioni (Ultimi 7 gg)',
+        val: `${last7} / ${targetWeekly}`,
+        sub: last7 >= targetWeekly ? 'Target settimanale raggiunto' : 'Sotto soglia target',
+        pct: Math.min(100, Math.round((last7 / targetWeekly) * 100)),
+        color: last7 >= targetWeekly ? 'var(--green)' : 'var(--amber)'
+      },
+      {
+        label: 'Media Executive (C+P)',
+        val: execAvg ? execAvg.toFixed(2) : '—',
+        sub: `Target MIT/ETH: ${targetScore}`,
+        pct: Math.min(100, Math.round((execAvg / 5) * 100)),
+        color: execAvg ? scoreColor(execAvg) : 'var(--muted)'
+      },
+      {
+        label: 'Bilanciamento Core',
+        val: `${corePct}%`,
+        sub: `${coreCount} Core · ${state.sessioni.length - coreCount} Divag./Review`,
+        pct: corePct,
+        color: 'var(--purple)'
+      }
+    ];
+
+    document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+      <div class="card">
+        <div style="font-size:0.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);">${k.label}</div>
+        <div class="kpi-value mono" style="color:${k.color}">${k.val}</div>
+        <div class="kpi-sub">${k.sub}</div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${k.pct}%;background:${k.color}"></div></div>
+      </div>
+    `).join('');
+  }
+
+  function renderCharts() {
+    const recent = state.sessioni.slice(-15);
+    const labels = recent.map(s => `${s.Data.slice(5)} ${s.Fascia === 'Mattina' ? 'AM' : 'PM'}`);
+
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById('trendChart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Conciseness', data: recent.map(s => s.Conciseness), borderColor: '#3b82f6', tension: 0.3 },
+          { label: 'Precision', data: recent.map(s => s.Precision), borderColor: '#10b981', tension: 0.3 },
+          { label: 'Naturalness', data: recent.map(s => s.Naturalness), borderColor: '#f59e0b', tension: 0.3 },
+          { label: 'Delivery/Style', data: recent.map(s => s.Delivery_Style), borderColor: '#8b5cf6', tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: { y: { min: 1, max: 5, grid: { color: '#262c38' } }, x: { grid: { display: false } } },
+        plugins: { legend: { labels: { color: '#9ca3af', boxWidth: 12 } } }
+      }
+    });
+
+    const last10 = state.sessioni.slice(-10);
+    if (radarChart) radarChart.destroy();
+    radarChart = new Chart(document.getElementById('radarChart'), {
+      type: 'radar',
+      data: {
+        labels: ['Conciseness', 'Precision', 'Naturalness', 'Delivery/Style'],
+        datasets: [{
+          label: 'Media',
+          data: [
+            avg(last10.map(s => s.Conciseness)),
+            avg(last10.map(s => s.Precision)),
+            avg(last10.map(s => s.Naturalness)),
+            avg(last10.map(s => s.Delivery_Style))
+          ],
+          backgroundColor: 'rgba(59,130,246,0.2)',
+          borderColor: '#3b82f6',
+          pointBackgroundColor: '#3b82f6'
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            min: 0, max: 5,
+            grid: { color: '#262c38' },
+            angleLines: { color: '#262c38' },
+            pointLabels: { color: '#f3f4f6' },
+            ticks: { display: false }
+          }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  function renderRedFlags() {
+    const flags = state.sessioni.slice(-6).reverse().filter(s => s.Errori_Ricorrenti);
+    const el = document.getElementById('redFlagsList');
+    if (!flags.length) {
+      el.innerHTML = `<li style="border-left-color:var(--green);background:rgba(16,185,129,0.08);">Nessun errore registrato finora. Inizia a compilare la tab Sessioni!</li>`;
+      return;
+    }
+    el.innerHTML = flags.map(f => `
+      <li><strong>${f.Data} (${f.Materia || f.Categoria}):</strong> ${f.Errori_Ricorrenti}</li>
+    `).join('');
+  }
+
+  function renderCalendar() {
+    const grid = document.getElementById('calGrid');
+    const days = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+    let html = '';
+
+    for (let i = 0; i < 14; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      const iso = d.toISOString().slice(0, 10);
+      const dow = d.getDay();
+      const isWeekend = dow === 0 || dow === 6;
+
+      const getMode = fascia => {
+        const entry = state.calendario.find(c => c.Data === iso && c.Fascia === fascia);
+        if (entry && entry.Modalità) return entry.Modalità;
+        return isWeekend ? 'OFF' : 'LIVE';
+      };
+
+      const am = getMode('Mattina');
+      const pm = getMode('Sera');
+
+      html += `
+        <div class="cal-day">
+          <div class="cal-day-header">
+            <span>${days[dow]} ${iso.slice(5)}</span>
+            ${isWeekend ? '<span class="badge b-muted">WE</span>' : ''}
+          </div>
+          <div class="cal-slot">
+            <span>Mattina</span>
+            <button class="mode-btn mode-${am}" onclick="cycleMode('${iso}','Mattina','${am}')">${am}</button>
+          </div>
+          <div class="cal-slot">
+            <span>Sera</span>
+            <button class="mode-btn mode-${pm}" onclick="cycleMode('${iso}','Sera','${pm}')">${pm}</button>
+          </div>
+        </div>
+      `;
+    }
+    grid.innerHTML = html;
+  }
+
+  async function cycleMode(date, fascia, current) {
+    const order = ['LIVE', 'WRITTEN', 'OFF'];
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    const cfg = getConfig();
+
+    // Aggiornamento ottimistico UI
+    const idx = state.calendario.findIndex(c => c.Data === date && c.Fascia === fascia);
+    if (idx >= 0) state.calendario[idx].Modalità = next;
+    else state.calendario.push({ Data: date, Fascia: fascia, Modalità: next, Tema_Override: '' });
+    renderCalendar();
+
+    try {
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        body: JSON.stringify({ token: cfg.token, Data: date, Fascia: fascia, Modalità: next, Tema_Override: '' })
+      });
+      const out = await res.json();
+      if (out.error) throw new Error(out.error);
+      showToast(`${date} ${fascia} → ${next}`);
+    } catch (err) {
+      showToast('Errore salvataggio: ' + err.message, 3500);
+      loadData();
+    }
+  }
+
+  function renderGlossary() {
+    const q = document.getElementById('glossarySearch').value.toLowerCase();
+    const st = document.getElementById('glossaryStatus').value;
+    const rows = state.glossario.filter(g => {
+      const matchQ = !q || String(g.Termine).toLowerCase().includes(q) || String(g.Ambito).toLowerCase().includes(q) || String(g.Definizione).toLowerCase().includes(q);
+      const matchS = st === 'ALL' || g.Stato === st;
+      return matchQ && matchS;
+    });
+
+    const body = document.getElementById('glossaryBody');
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="5" style="color:var(--muted);text-align:center;">Nessun termine trovato.</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(g => {
+      const b = g.Stato === 'Acquisita' ? 'b-green' : (g.Stato === 'Ripassata' ? 'b-amber' : 'b-blue');
+      return `
+        <tr>
+          <td><strong>${g.Termine}</strong></td>
+          <td>${g.Ambito || ''}</td>
+          <td class="mono" style="color:var(--muted);font-size:0.78rem;">${g.Pronuncia || ''}</td>
+          <td>${g.Definizione || ''}</td>
+          <td><span class="badge ${b}">${g.Stato || 'Nuova'}</span></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  init();
+</script>
+</body>
+</html>
