@@ -56,15 +56,17 @@
     }
     .card h2 {
       font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em;
-      color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+      color: var(--muted); margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px;
+      justify-content: space-between; align-items: center;
     }
+    .card-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 12px; }
     .kpi-value { font-size: 1.9rem; font-weight: 700; margin-bottom: 4px; }
     .kpi-sub { font-size: 0.78rem; color: var(--muted); }
     .progress-bar { width: 100%; height: 6px; background: var(--card-2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
     .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s; }
 
     .badge {
-      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 600;
+      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.7rem; font-weight: 600;
     }
     .b-red { background: rgba(239,68,68,0.16); color: var(--red); }
     .b-amber { background: rgba(245,158,11,0.16); color: var(--amber); }
@@ -84,16 +86,30 @@
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
-    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
     .cal-day {
-      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px;
     }
-    .cal-day-header { font-size: 0.8rem; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; }
-    .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.78rem; }
-    .mode-btn { padding: 3px 8px; font-size: 0.72rem; border-radius: 6px; min-width: 72px; }
+    .cal-day.today { border-color: var(--accent); }
+    .cal-day-header { font-size: 0.82rem; font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .cal-topic-hint { font-size: 0.69rem; color: var(--muted); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.78rem; gap: 6px; }
+    .slot-label { display: flex; align-items: center; gap: 5px; }
+    .slot-label.weekly-lbl { color: #c4b5fd; font-weight: 600; }
+    .slot-actions { display: flex; align-items: center; gap: 4px; }
+    .ov-btn {
+      padding: 3px 6px; font-size: 0.72rem; border-radius: 6px; line-height: 1;
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+    }
+    .ov-btn.has-ov {
+      background: rgba(59,130,246,0.18); border-color: var(--accent); color: var(--accent);
+    }
+    .mode-btn { padding: 3px 8px; font-size: 0.71rem; border-radius: 6px; min-width: 72px; text-align: center; }
+    .mode-btn.is-default { border-style: dashed; opacity: 0.88; }
     .mode-LIVE { background: rgba(16,185,129,0.18); border-color: var(--green); color: var(--green); }
     .mode-WRITTEN { background: rgba(139,92,246,0.18); border-color: var(--purple); color: var(--purple); }
     .mode-OFF { background: rgba(156,163,175,0.12); border-color: var(--border); color: var(--muted); }
+    .ov-tag { font-size: 0.68rem; color: var(--accent); margin-top: 2px; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .setup-box {
       max-width: 520px; margin: 60px auto; background: var(--card);
@@ -107,13 +123,13 @@
     .status-toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--card-2);
       border: 1px solid var(--border); padding: 10px 16px; border-radius: 8px;
-      font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 999;
     }
   </style>
 </head>
 <body>
 <div class="container">
-  <!-- Setup Modal / Screen -->
+  <!-- Setup Screen -->
   <div id="setupScreen" class="setup-box hidden">
     <h2>Connetti <span style="color:var(--accent)">ETHOS 27</span></h2>
     <p>Inserisci l'URL della tua App web Google Apps Script (termina con <span class="mono">/exec</span>) e il tuo token segreto. Restano salvati solo nel tuo browser.</p>
@@ -152,14 +168,19 @@
       </div>
     </div>
 
-    <!-- Red Flags & Calendario -->
+    <!-- Red Flags -->
     <div class="card" style="margin-bottom:20px;">
       <h2>Red Flags — Errori Ricorrenti Recenti</h2>
       <ul class="red-flags-list" id="redFlagsList"></ul>
     </div>
 
+    <!-- Calendario Interattivo -->
     <div class="card" style="margin-bottom:20px;">
-      <h2>Calendario Interattivo (clicca per cambiare: LIVE → WRITTEN → OFF)</h2>
+      <h2>Calendario Interattivo (LIVE → WRITTEN → OFF)</h2>
+      <p class="card-note">
+        Tutte le tipologie (<strong>Mattina</strong>, <strong>Sera</strong>, <strong>Weekly</strong>) sono attivabili ogni giorno.
+        Bordo tratteggiato = default automatico · Bordo continuo = salvato in <span class="mono">Calendario_Piano</span> · Icona <strong>✎</strong> = imposta <span class="mono">Tema_Override</span>.
+      </p>
       <div class="cal-grid" id="calGrid"></div>
     </div>
 
@@ -167,7 +188,7 @@
     <div class="card">
       <h2>
         <span>Glossario Tecnico</span>
-        <span style="display:flex; gap:8px;">
+        <span style="display:flex; gap:8px; flex-wrap:wrap;">
           <input id="glossarySearch" type="text" placeholder="Cerca termine…" oninput="renderGlossary()" />
           <select id="glossaryStatus" onchange="renderGlossary()">
             <option value="ALL">Tutti gli stati</option>
@@ -201,8 +222,49 @@
   let state = { sessioni: [], glossario: [], obiettivi: [], calendario: [] };
   let trendChart = null, radarChart = null;
 
+  // Regole di default se la data non è ancora in Calendario_Piano (0=Dom ... 6=Sab).
+  // Se preferisci tutto spento finché non lo accendi tu, cambia ogni funzione in: () => 'OFF'
+  const DEFAULT_PLAN = {
+    Mattina: dow => (dow >= 1 && dow <= 4) ? 'LIVE' : 'OFF',
+    Sera:    dow => (dow >= 1 && dow <= 5) ? 'LIVE' : 'OFF',
+    Weekly:  dow => (dow === 5) ? 'LIVE' : 'OFF'
+  };
+
+  const SERA_TOPICS = {
+    0: 'Filosofia & Epistemologia',
+    1: 'Geopolitica',
+    2: 'Scienze applicate',
+    3: 'Evoluzione / Biologia',
+    4: 'Fisica moderna',
+    5: 'Sociologia',
+    6: 'Storia & Strategia'
+  };
+
+  const SLOTS = ['Mattina', 'Sera', 'Weekly'];
+
   const scoreColor = v => v < 3.5 ? 'var(--red)' : (v < 4.2 ? 'var(--amber)' : 'var(--green)');
-  const scoreBadge = v => v < 3.5 ? 'b-red' : (v < 4.2 ? 'b-amber' : 'b-green');
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function toLocalISO(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function parseScore(v) {
+    if (v === '' || v === null || typeof v === 'undefined') return null;
+    const n = Number(String(v).trim().replace(',', '.'));
+    return isNaN(n) || n <= 0 ? null : n;
+  }
 
   function showToast(msg, ms = 2400) {
     const t = document.getElementById('toast');
@@ -253,9 +315,14 @@
       const res = await fetch(`${cfg.url}?token=${encodeURIComponent(cfg.token)}`);
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      state = data;
+      state = {
+        sessioni: Array.isArray(data.sessioni) ? data.sessioni : [],
+        glossario: Array.isArray(data.glossario) ? data.glossario : [],
+        obiettivi: Array.isArray(data.obiettivi) ? data.obiettivi : [],
+        calendario: Array.isArray(data.calendario) ? data.calendario : []
+      };
       const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString('it-IT') : 'adesso';
-      document.getElementById('lastUpdated').textContent = `Ultimo sync: ${dt} · ${data.sessioni.length} sessioni`;
+      document.getElementById('lastUpdated').textContent = `Ultimo sync: ${dt} · ${state.sessioni.length} sessioni`;
       renderKPIs();
       renderCharts();
       renderRedFlags();
@@ -268,12 +335,12 @@
 
   function getTarget(name, fallback) {
     const row = state.obiettivi.find(o => String(o.Metrica) === name);
-    return row ? Number(row.Target) || fallback : fallback;
+    return row ? (parseScore(row.Target) || fallback) : fallback;
   }
 
   function avg(arr) {
-    const nums = arr.map(Number).filter(n => !isNaN(n) && n > 0);
-    return nums.length ? nums.reduce((a,b) => a + b, 0) / nums.length : 0;
+    const nums = arr.map(parseScore).filter(n => n !== null);
+    return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
   }
 
   function renderKPIs() {
@@ -281,15 +348,18 @@
     const targetWeekly = getTarget('Sessioni_Settimanali', 8);
     const targetScore = getTarget('Media_Voti_Executive', 4.2);
 
-    const acquired = state.glossario.filter(g => g.Stato === 'Acquisita').length;
-    const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
-    const last7 = state.sessioni.filter(s => new Date(s.Data) >= weekAgo).length;
+    const acquired = state.glossario.filter(g => String(g.Stato).trim() === 'Acquisita').length;
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 6);
+    const cutoffISO = toLocalISO(cutoffDate);
+    const last7 = state.sessioni.filter(s => String(s.Data || '').trim().slice(0, 10) >= cutoffISO).length;
 
     const conc = avg(state.sessioni.map(s => s.Conciseness));
     const prec = avg(state.sessioni.map(s => s.Precision));
-    const execAvg = (conc + prec) / 2;
+    const execVals = [conc, prec].filter(v => v > 0);
+    const execAvg = execVals.length ? execVals.reduce((a, b) => a + b, 0) / execVals.length : 0;
 
-    const coreCount = state.sessioni.filter(s => s.Categoria === 'Core').length;
+    const coreCount = state.sessioni.filter(s => String(s.Categoria).trim() === 'Core').length;
     const corePct = state.sessioni.length ? Math.round((coreCount / state.sessioni.length) * 100) : 0;
 
     const kpis = [
@@ -333,9 +403,17 @@
     `).join('');
   }
 
+  function fasciaTag(f) {
+    const val = String(f || '').trim().toLowerCase();
+    if (val === 'mattina') return 'AM';
+    if (val === 'sera') return 'PM';
+    if (val === 'weekly') return 'WK';
+    return val.slice(0, 2).toUpperCase() || '—';
+  }
+
   function renderCharts() {
     const recent = state.sessioni.slice(-15);
-    const labels = recent.map(s => `${s.Data.slice(5)} ${s.Fascia === 'Mattina' ? 'AM' : 'PM'}`);
+    const labels = recent.map(s => `${String(s.Data || '').slice(5)} ${fasciaTag(s.Fascia)}`);
 
     if (trendChart) trendChart.destroy();
     trendChart = new Chart(document.getElementById('trendChart'), {
@@ -343,10 +421,10 @@
       data: {
         labels,
         datasets: [
-          { label: 'Conciseness', data: recent.map(s => s.Conciseness), borderColor: '#3b82f6', tension: 0.3 },
-          { label: 'Precision', data: recent.map(s => s.Precision), borderColor: '#10b981', tension: 0.3 },
-          { label: 'Naturalness', data: recent.map(s => s.Naturalness), borderColor: '#f59e0b', tension: 0.3 },
-          { label: 'Delivery/Style', data: recent.map(s => s.Delivery_Style), borderColor: '#8b5cf6', tension: 0.3 }
+          { label: 'Conciseness', data: recent.map(s => parseScore(s.Conciseness)), borderColor: '#3b82f6', tension: 0.3, spanGaps: true },
+          { label: 'Precision', data: recent.map(s => parseScore(s.Precision)), borderColor: '#10b981', tension: 0.3, spanGaps: true },
+          { label: 'Naturalness', data: recent.map(s => parseScore(s.Naturalness)), borderColor: '#f59e0b', tension: 0.3, spanGaps: true },
+          { label: 'Delivery/Style', data: recent.map(s => parseScore(s.Delivery_Style)), borderColor: '#8b5cf6', tension: 0.3, spanGaps: true }
         ]
       },
       options: {
@@ -392,89 +470,145 @@
   }
 
   function renderRedFlags() {
-    const flags = state.sessioni.slice(-6).reverse().filter(s => s.Errori_Ricorrenti);
+    const flags = state.sessioni.slice(-6).reverse().filter(s => String(s.Errori_Ricorrenti || '').trim());
     const el = document.getElementById('redFlagsList');
     if (!flags.length) {
       el.innerHTML = `<li style="border-left-color:var(--green);background:rgba(16,185,129,0.08);">Nessun errore registrato finora. Inizia a compilare la tab Sessioni!</li>`;
       return;
     }
     el.innerHTML = flags.map(f => `
-      <li><strong>${f.Data} (${f.Materia || f.Categoria}):</strong> ${f.Errori_Ricorrenti}</li>
+      <li><strong>${escapeHtml(f.Data)} (${escapeHtml(f.Materia || f.Categoria)}):</strong> ${escapeHtml(f.Errori_Ricorrenti)}</li>
     `).join('');
+  }
+
+  function getCalendarEntry(iso, fascia) {
+    return state.calendario.find(c =>
+      String(c.Data || '').trim().slice(0, 10) === iso &&
+      String(c.Fascia || '').trim().toLowerCase() === fascia.toLowerCase()
+    );
+  }
+
+  function getSlotInfo(iso, dow, fascia) {
+    const entry = getCalendarEntry(iso, fascia);
+    const hasCustom = Boolean(entry && String(entry.Modalità || '').trim());
+    const mode = hasCustom ? String(entry.Modalità).trim().toUpperCase() : DEFAULT_PLAN[fascia](dow);
+    const override = entry ? String(entry.Tema_Override || '').trim() : '';
+    return { mode, isDefault: !hasCustom, override };
   }
 
   function renderCalendar() {
     const grid = document.getElementById('calGrid');
-    const days = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    const todayISO = toLocalISO(new Date());
     let html = '';
 
     for (let i = 0; i < 14; i++) {
       const d = new Date();
       d.setDate(d.getDate() + i);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = toLocalISO(d);
       const dow = d.getDay();
       const isWeekend = dow === 0 || dow === 6;
 
-      const getMode = fascia => {
-        const entry = state.calendario.find(c => c.Data === iso && c.Fascia === fascia);
-        if (entry && entry.Modalità) return entry.Modalità;
-        return isWeekend ? 'OFF' : 'LIVE';
-      };
-
-      const am = getMode('Mattina');
-      const pm = getMode('Sera');
+      const slotsHtml = SLOTS.map(fascia => {
+        const info = getSlotInfo(iso, dow, fascia);
+        const ovTitle = info.override ? `Tema: ${info.override}` : 'Imposta tema override';
+        return `
+          <div class="cal-slot">
+            <span class="slot-label ${fascia === 'Weekly' ? 'weekly-lbl' : ''}">${fascia}</span>
+            <div class="slot-actions">
+              <button class="ov-btn ${info.override ? 'has-ov' : ''}"
+                      data-action="override" data-date="${iso}" data-fascia="${fascia}" data-dow="${dow}"
+                      title="${escapeHtml(ovTitle)}">✎</button>
+              <button class="mode-btn mode-${escapeHtml(info.mode)} ${info.isDefault ? 'is-default' : ''}"
+                      data-action="mode" data-date="${iso}" data-fascia="${fascia}" data-dow="${dow}"
+                      title="${info.isDefault ? 'Default automatico (clicca per salvare nello Sheet)' : 'Salvato in Calendario_Piano'}">${escapeHtml(info.mode)}</button>
+            </div>
+          </div>
+          ${info.override ? `<div class="ov-tag" title="${escapeHtml(info.override)}">↳ ${escapeHtml(info.override)}</div>` : ''}
+        `;
+      }).join('');
 
       html += `
-        <div class="cal-day">
+        <div class="cal-day ${iso === todayISO ? 'today' : ''}">
           <div class="cal-day-header">
             <span>${days[dow]} ${iso.slice(5)}</span>
-            ${isWeekend ? '<span class="badge b-muted">WE</span>' : ''}
+            ${iso === todayISO ? '<span class="badge b-blue">OGGI</span>' : (isWeekend ? '<span class="badge b-muted">WE</span>' : '')}
           </div>
-          <div class="cal-slot">
-            <span>Mattina</span>
-            <button class="mode-btn mode-${am}" onclick="cycleMode('${iso}','Mattina','${am}')">${am}</button>
-          </div>
-          <div class="cal-slot">
-            <span>Sera</span>
-            <button class="mode-btn mode-${pm}" onclick="cycleMode('${iso}','Sera','${pm}')">${pm}</button>
-          </div>
+          <div class="cal-topic-hint" title="Tema serale standard">Sera: ${escapeHtml(SERA_TOPICS[dow])}</div>
+          ${slotsHtml}
         </div>
       `;
     }
     grid.innerHTML = html;
+
+    grid.onclick = (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, date, fascia, dow } = btn.dataset;
+      const dowNum = Number(dow);
+      if (action === 'mode') cycleMode(date, fascia, dowNum);
+      else if (action === 'override') editOverride(date, fascia, dowNum);
+    };
   }
 
-  async function cycleMode(date, fascia, current) {
-    const order = ['LIVE', 'WRITTEN', 'OFF'];
-    const next = order[(order.indexOf(current) + 1) % order.length];
+  async function saveCalendarRow(date, fascia, modalita, override) {
     const cfg = getConfig();
-
-    // Aggiornamento ottimistico UI
-    const idx = state.calendario.findIndex(c => c.Data === date && c.Fascia === fascia);
-    if (idx >= 0) state.calendario[idx].Modalità = next;
-    else state.calendario.push({ Data: date, Fascia: fascia, Modalità: next, Tema_Override: '' });
+    const existing = getCalendarEntry(date, fascia);
+    if (existing) {
+      existing.Modalità = modalita;
+      existing.Tema_Override = override;
+    } else {
+      state.calendario.push({ Data: date, Fascia: fascia, Modalità: modalita, Tema_Override: override });
+    }
     renderCalendar();
 
     try {
       const res = await fetch(cfg.url, {
         method: 'POST',
-        body: JSON.stringify({ token: cfg.token, Data: date, Fascia: fascia, Modalità: next, Tema_Override: '' })
+        body: JSON.stringify({
+          token: cfg.token,
+          Data: date,
+          Fascia: fascia,
+          Modalità: modalita,
+          Tema_Override: override
+        })
       });
       const out = await res.json();
       if (out.error) throw new Error(out.error);
-      showToast(`${date} ${fascia} → ${next}`);
+      showToast(`${date} · ${fascia} → ${modalita}${override ? ' (' + override + ')' : ''}`);
     } catch (err) {
       showToast('Errore salvataggio: ' + err.message, 3500);
       loadData();
     }
   }
 
+  function cycleMode(date, fascia, dow) {
+    const info = getSlotInfo(date, dow, fascia);
+    const order = ['LIVE', 'WRITTEN', 'OFF'];
+    const idx = order.indexOf(info.mode);
+    const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
+    saveCalendarRow(date, fascia, next, info.override);
+  }
+
+  function editOverride(date, fascia, dow) {
+    const info = getSlotInfo(date, dow, fascia);
+    const input = prompt(
+      `Tema_Override per ${date} · ${fascia} (stato attuale: ${info.mode}).\nLascia vuoto per tornare al tema standard:`,
+      info.override
+    );
+    if (input === null) return; // Annullato
+    saveCalendarRow(date, fascia, info.mode, input.trim());
+  }
+
   function renderGlossary() {
     const q = document.getElementById('glossarySearch').value.toLowerCase();
     const st = document.getElementById('glossaryStatus').value;
     const rows = state.glossario.filter(g => {
-      const matchQ = !q || String(g.Termine).toLowerCase().includes(q) || String(g.Ambito).toLowerCase().includes(q) || String(g.Definizione).toLowerCase().includes(q);
-      const matchS = st === 'ALL' || g.Stato === st;
+      const matchQ = !q ||
+        String(g.Termine || '').toLowerCase().includes(q) ||
+        String(g.Ambito || '').toLowerCase().includes(q) ||
+        String(g.Definizione || '').toLowerCase().includes(q);
+      const matchS = st === 'ALL' || String(g.Stato || '').trim() === st;
       return matchQ && matchS;
     });
 
@@ -484,14 +618,15 @@
       return;
     }
     body.innerHTML = rows.map(g => {
-      const b = g.Stato === 'Acquisita' ? 'b-green' : (g.Stato === 'Ripassata' ? 'b-amber' : 'b-blue');
+      const stato = String(g.Stato || 'Nuova').trim();
+      const b = stato === 'Acquisita' ? 'b-green' : (stato === 'Ripassata' ? 'b-amber' : 'b-blue');
       return `
         <tr>
-          <td><strong>${g.Termine}</strong></td>
-          <td>${g.Ambito || ''}</td>
-          <td class="mono" style="color:var(--muted);font-size:0.78rem;">${g.Pronuncia || ''}</td>
-          <td>${g.Definizione || ''}</td>
-          <td><span class="badge ${b}">${g.Stato || 'Nuova'}</span></td>
+          <td><strong>${escapeHtml(g.Termine)}</strong></td>
+          <td>${escapeHtml(g.Ambito || '')}</td>
+          <td class="mono" style="color:var(--muted);font-size:0.78rem;">${escapeHtml(g.Pronuncia || '')}</td>
+          <td>${escapeHtml(g.Definizione || '')}</td>
+          <td><span class="badge ${b}">${escapeHtml(stato)}</span></td>
         </tr>
       `;
     }).join('');
