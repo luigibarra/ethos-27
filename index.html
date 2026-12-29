@@ -60,7 +60,7 @@
       color: var(--muted); margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px;
       justify-content: space-between; align-items: center;
     }
-    .card-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 10px; }
+    .card-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 10px; line-height: 1.55; }
     .strip-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 5px; }
     .topic-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .topic-pill {
@@ -100,9 +100,9 @@
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
-    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; }
     .cal-day {
-      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
     }
     .cal-day.today { border-color: var(--accent); }
     .cal-day-header { font-size: 0.82rem; font-weight: 700; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
@@ -112,11 +112,11 @@
     .cal-topic-hint.ov { color: var(--accent); }
     .cal-topic-hint.teal { color: #67e8f9; }
     .cal-topic-hint.last-hint { margin-bottom: 8px; }
-    .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.78rem; gap: 6px; }
-    .slot-label { display: flex; align-items: center; gap: 5px; }
+    .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.76rem; gap: 6px; }
+    .slot-label { display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .slot-label.weekly-lbl { color: #c4b5fd; font-weight: 600; }
     .slot-label.ascolto-lbl { color: #67e8f9; font-weight: 600; }
-    .slot-actions { display: flex; align-items: center; gap: 4px; }
+    .slot-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .ov-btn {
       padding: 3px 6px; font-size: 0.72rem; border-radius: 6px; line-height: 1;
       background: transparent; border: 1px solid var(--border); color: var(--muted);
@@ -145,6 +145,11 @@
       position: fixed; bottom: 20px; right: 20px; background: var(--card-2);
       border: 1px solid var(--border); padding: 10px 16px; border-radius: 8px;
       font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 999;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 12px; }
+      .grid-2 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -199,9 +204,10 @@
     <div class="card" style="margin-bottom:20px;">
       <h2>Calendario Interattivo</h2>
       <p class="card-note">
-        <strong>Mattina / Sera / Weekly:</strong> <span class="mono">LIVE → WRITTEN → OFF</span> ·
-        <strong>Ascolto (Gym, 06:00):</strong> <span class="mono">PASSIVA ↔ OFF</span>.
+        <strong>Mattina (07:40) / Sera (18:30) / Ripasso voc./errori (08:00):</strong> <span class="mono">LIVE → WRITTEN → OFF</span> ·
+        <strong>Ascolto / Gym (06:00):</strong> <span class="mono">PASSIVA ↔ OFF</span>.<br>
         Bordo tratteggiato = default automatico · Bordo continuo = salvato in <span class="mono">Calendario_Piano</span> · Icona <strong>✎</strong> = <span class="mono">Tema_Override</span>.
+        Il <strong>Report Analitico Domenicale (09:00)</strong> parte sempre in automatico senza selettore.
         Entrambe le code si mettono in pausa sui giorni <strong>OFF</strong> o in override.
       </p>
       <div class="strip-label">Coda Divagazioni Serali (9 argomenti)</div>
@@ -249,12 +255,12 @@
   let state = { sessioni: [], glossario: [], obiettivi: [], calendario: [] };
   let trendChart = null, radarChart = null;
 
-  // Regole di default se la data non è ancora in Calendario_Piano (0=Dom ... 6=Sab).
-  // Per avere Ascolto spento di default (opt-in), sostituisci () => 'PASSIVA' con () => 'OFF'.
+  // Regole di default se la data non è salvata in Calendario_Piano (0=Dom ... 6=Sab).
+  // Per avere qualsiasi fascia spenta di default finché non la attivi tu, sostituisci con () => 'OFF'.
   const DEFAULT_PLAN = {
     Mattina: dow => (dow >= 1 && dow <= 4) ? 'LIVE' : 'OFF',
     Sera:    dow => (dow >= 1 && dow <= 5) ? 'LIVE' : 'OFF',
-    Weekly:  dow => (dow === 5) ? 'LIVE' : 'OFF',
+    Weekly:  () => 'OFF',
     Ascolto: () => 'PASSIVA'
   };
 
@@ -282,7 +288,20 @@
     { name: 'Biografie di grandi personaggi', keys: ['biograf', 'biograph'] }
   ];
 
+  // Chiavi interne sul foglio (restano "Weekly" su Calendario_Piano per compatibilità col backend)
   const SLOTS = ['Mattina', 'Sera', 'Weekly', 'Ascolto'];
+  const SLOT_LABELS = {
+    Mattina: 'Mattina',
+    Sera: 'Sera',
+    Weekly: 'Ripasso voc./errori',
+    Ascolto: 'Ascolto'
+  };
+  const SLOT_TIMES = {
+    Mattina: '07:40',
+    Sera: '18:30',
+    Weekly: '08:00',
+    Ascolto: '06:00'
+  };
 
   const scoreColor = v => v < 3.5 ? 'var(--red)' : (v < 4.2 ? 'var(--amber)' : 'var(--green)');
 
@@ -296,506 +315,4 @@
   }
 
   function toLocalISO(d) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
-  function parseScore(v) {
-    if (v === '' || v === null || typeof v === 'undefined') return null;
-    const n = Number(String(v).trim().replace(',', '.'));
-    return isNaN(n) || n <= 0 ? null : n;
-  }
-
-  function isPassiveSession(s) {
-    const cat = String(s.Categoria || '').trim().toLowerCase();
-    const fas = String(s.Fascia || '').trim().toLowerCase();
-    const mod = String(s.Modalità || '').trim().toLowerCase();
-    return cat === 'ascolto' || fas === 'ascolto' || mod === 'passiva';
-  }
-
-  function findTopicIndex(list, materia) {
-    const m = String(materia || '').trim().toLowerCase();
-    if (!m) return -1;
-    return list.findIndex(t => t.keys.some(k => m.includes(k)));
-  }
-
-  function getQueueState(todayISO, list, filterFn) {
-    const matched = state.sessioni
-      .map((s, idx) => ({ s, idx }))
-      .filter(({ s }) => filterFn(s))
-      .sort((a, b) => {
-        const da = String(a.s.Data || '').trim().slice(0, 10);
-        const db = String(b.s.Data || '').trim().slice(0, 10);
-        if (da !== db) return da.localeCompare(db);
-        return a.idx - b.idx;
-      });
-
-    let lastMatchedIdx = -1;
-    let todayDoneMateria = null;
-    for (const { s } of matched) {
-      const d = String(s.Data || '').trim().slice(0, 10);
-      const mat = String(s.Materia || '').trim();
-      const tIdx = findTopicIndex(list, mat);
-      if (tIdx >= 0) lastMatchedIdx = tIdx;
-      if (d === todayISO && mat) todayDoneMateria = mat;
-    }
-
-    return {
-      nextIdx: (lastMatchedIdx + 1) % list.length,
-      todayDoneMateria
-    };
-  }
-
-  function showToast(msg, ms = 2400) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.remove('hidden');
-    clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.add('hidden'), ms);
-  }
-
-  function getConfig() {
-    return {
-      url: localStorage.getItem('ethos27_url') || '',
-      token: localStorage.getItem('ethos27_token') || ''
-    };
-  }
-
-  function saveConfig() {
-    const url = document.getElementById('apiUrlInput').value.trim();
-    const token = document.getElementById('apiTokenInput').value.trim();
-    if (!url || !token) return showToast('Inserisci sia URL che token.');
-    localStorage.setItem('ethos27_url', url);
-    localStorage.setItem('ethos27_token', token);
-    init();
-  }
-
-  function resetConfig() {
-    localStorage.removeItem('ethos27_url');
-    localStorage.removeItem('ethos27_token');
-    init();
-  }
-
-  async function init() {
-    const cfg = getConfig();
-    if (!cfg.url || !cfg.token) {
-      document.getElementById('setupScreen').classList.remove('hidden');
-      document.getElementById('dashboard').classList.add('hidden');
-      return;
-    }
-    document.getElementById('setupScreen').classList.add('hidden');
-    document.getElementById('dashboard').classList.remove('hidden');
-    await loadData();
-  }
-
-  async function loadData() {
-    const cfg = getConfig();
-    showToast('Sincronizzazione in corso…', 1500);
-    try {
-      const res = await fetch(`${cfg.url}?token=${encodeURIComponent(cfg.token)}`);
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      state = {
-        sessioni: Array.isArray(data.sessioni) ? data.sessioni : [],
-        glossario: Array.isArray(data.glossario) ? data.glossario : [],
-        obiettivi: Array.isArray(data.obiettivi) ? data.obiettivi : [],
-        calendario: Array.isArray(data.calendario) ? data.calendario : []
-      };
-      const activeCount = state.sessioni.filter(s => !isPassiveSession(s)).length;
-      const passiveCount = state.sessioni.length - activeCount;
-      const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString('it-IT') : 'adesso';
-      document.getElementById('lastUpdated').textContent = `Ultimo sync: ${dt} · ${activeCount} attive · ${passiveCount} ascolti`;
-      renderKPIs();
-      renderCharts();
-      renderRedFlags();
-      renderCalendar();
-      renderGlossary();
-    } catch (err) {
-      showToast('Errore connessione API: ' + err.message, 4000);
-    }
-  }
-
-  function getTarget(name, fallback) {
-    const row = state.obiettivi.find(o => String(o.Metrica) === name);
-    return row ? (parseScore(row.Target) || fallback) : fallback;
-  }
-
-  function avg(arr) {
-    const nums = arr.map(parseScore).filter(n => n !== null);
-    return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
-  }
-
-  function renderKPIs() {
-    const targetWords = getTarget('Parole_Acquisite', 250);
-    const targetWeekly = getTarget('Sessioni_Settimanali', 8);
-    const targetAscolto = getTarget('Ascolto_Settimanali', 3);
-    const targetScore = getTarget('Media_Voti_Executive', 4.2);
-
-    const activeSessions = state.sessioni.filter(s => !isPassiveSession(s));
-    const passiveSessions = state.sessioni.filter(isPassiveSession);
-
-    const acquired = state.glossario.filter(g => String(g.Stato).trim() === 'Acquisita').length;
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 6);
-    const cutoffISO = toLocalISO(cutoffDate);
-    const last7Active = activeSessions.filter(s => String(s.Data || '').trim().slice(0, 10) >= cutoffISO).length;
-    const last7Passive = passiveSessions.filter(s => String(s.Data || '').trim().slice(0, 10) >= cutoffISO).length;
-
-    const conc = avg(activeSessions.map(s => s.Conciseness));
-    const prec = avg(activeSessions.map(s => s.Precision));
-    const execVals = [conc, prec].filter(v => v > 0);
-    const execAvg = execVals.length ? execVals.reduce((a, b) => a + b, 0) / execVals.length : 0;
-
-    const coreCount = activeSessions.filter(s => String(s.Categoria).trim() === 'Core').length;
-    const corePct = activeSessions.length ? Math.round((coreCount / activeSessions.length) * 100) : 0;
-
-    const kpis = [
-      {
-        label: 'Parole Acquisite',
-        val: `${acquired} / ${targetWords}`,
-        sub: `${state.glossario.length} totali nel glossario`,
-        pct: Math.min(100, Math.round((acquired / targetWords) * 100)),
-        color: 'var(--accent)'
-      },
-      {
-        label: 'Sessioni Attive (7 gg)',
-        val: `${last7Active} / ${targetWeekly}`,
-        sub: last7Active >= targetWeekly ? 'Target attivo raggiunto' : 'Sotto soglia target',
-        pct: Math.min(100, Math.round((last7Active / targetWeekly) * 100)),
-        color: last7Active >= targetWeekly ? 'var(--green)' : 'var(--amber)'
-      },
-      {
-        label: 'Lezioni Ascolto (7 gg)',
-        val: `${last7Passive} / ${targetAscolto}`,
-        sub: last7Passive >= targetAscolto ? 'Target gym raggiunto' : `Mancano ${targetAscolto - last7Passive} per il target`,
-        pct: Math.min(100, Math.round((last7Passive / targetAscolto) * 100)),
-        color: last7Passive >= targetAscolto ? 'var(--teal)' : 'var(--amber)'
-      },
-      {
-        label: 'Media Executive (C+P)',
-        val: execAvg ? execAvg.toFixed(2) : '—',
-        sub: `Target MIT/ETH: ${targetScore}`,
-        pct: Math.min(100, Math.round((execAvg / 5) * 100)),
-        color: execAvg ? scoreColor(execAvg) : 'var(--muted)'
-      },
-      {
-        label: 'Bilanciamento Core',
-        val: `${corePct}%`,
-        sub: `${coreCount} Core · ${activeSessions.length - coreCount} Divag./Review`,
-        pct: corePct,
-        color: 'var(--purple)'
-      }
-    ];
-
-    document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
-      <div class="card">
-        <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);">${k.label}</div>
-        <div class="kpi-value mono" style="color:${k.color}">${k.val}</div>
-        <div class="kpi-sub">${k.sub}</div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${k.pct}%;background:${k.color}"></div></div>
-      </div>
-    `).join('');
-  }
-
-  function fasciaTag(f) {
-    const val = String(f || '').trim().toLowerCase();
-    if (val === 'mattina') return 'AM';
-    if (val === 'sera') return 'PM';
-    if (val === 'weekly') return 'WK';
-    if (val === 'ascolto') return 'AS';
-    return val.slice(0, 2).toUpperCase() || '—';
-  }
-
-  function renderCharts() {
-    const activeSessions = state.sessioni.filter(s => !isPassiveSession(s));
-    const recent = activeSessions.slice(-15);
-    const labels = recent.map(s => `${String(s.Data || '').slice(5)} ${fasciaTag(s.Fascia)}`);
-
-    if (trendChart) trendChart.destroy();
-    trendChart = new Chart(document.getElementById('trendChart'), {
-      type: 'line',
-      data: {
-        labels,
-        datasets: [
-          { label: 'Conciseness', data: recent.map(s => parseScore(s.Conciseness)), borderColor: '#3b82f6', tension: 0.3, spanGaps: true },
-          { label: 'Precision', data: recent.map(s => parseScore(s.Precision)), borderColor: '#10b981', tension: 0.3, spanGaps: true },
-          { label: 'Naturalness', data: recent.map(s => parseScore(s.Naturalness)), borderColor: '#f59e0b', tension: 0.3, spanGaps: true },
-          { label: 'Delivery/Style', data: recent.map(s => parseScore(s.Delivery_Style)), borderColor: '#8b5cf6', tension: 0.3, spanGaps: true }
-        ]
-      },
-      options: {
-        responsive: true,
-        scales: { y: { min: 1, max: 5, grid: { color: '#262c38' } }, x: { grid: { display: false } } },
-        plugins: { legend: { labels: { color: '#9ca3af', boxWidth: 12 } } }
-      }
-    });
-
-    const last10 = activeSessions.slice(-10);
-    if (radarChart) radarChart.destroy();
-    radarChart = new Chart(document.getElementById('radarChart'), {
-      type: 'radar',
-      data: {
-        labels: ['Conciseness', 'Precision', 'Naturalness', 'Delivery/Style'],
-        datasets: [{
-          label: 'Media',
-          data: [
-            avg(last10.map(s => s.Conciseness)),
-            avg(last10.map(s => s.Precision)),
-            avg(last10.map(s => s.Naturalness)),
-            avg(last10.map(s => s.Delivery_Style))
-          ],
-          backgroundColor: 'rgba(59,130,246,0.2)',
-          borderColor: '#3b82f6',
-          pointBackgroundColor: '#3b82f6'
-        }]
-      },
-      options: {
-        responsive: true,
-        scales: {
-          r: {
-            min: 0, max: 5,
-            grid: { color: '#262c38' },
-            angleLines: { color: '#262c38' },
-            pointLabels: { color: '#f3f4f6' },
-            ticks: { display: false }
-          }
-        },
-        plugins: { legend: { display: false } }
-      }
-    });
-  }
-
-  function renderRedFlags() {
-    const flags = state.sessioni
-      .filter(s => !isPassiveSession(s))
-      .slice(-6)
-      .reverse()
-      .filter(s => String(s.Errori_Ricorrenti || '').trim());
-    const el = document.getElementById('redFlagsList');
-    if (!flags.length) {
-      el.innerHTML = `<li style="border-left-color:var(--green);background:rgba(16,185,129,0.08);">Nessun errore registrato finora. Inizia a compilare la tab Sessioni!</li>`;
-      return;
-    }
-    el.innerHTML = flags.map(f => `
-      <li><strong>${escapeHtml(f.Data)} (${escapeHtml(f.Materia || f.Categoria)}):</strong> ${escapeHtml(f.Errori_Ricorrenti)}</li>
-    `).join('');
-  }
-
-  function getCalendarEntry(iso, fascia) {
-    return state.calendario.find(c =>
-      String(c.Data || '').trim().slice(0, 10) === iso &&
-      String(c.Fascia || '').trim().toLowerCase() === fascia.toLowerCase()
-    );
-  }
-
-  function getSlotInfo(iso, dow, fascia) {
-    const entry = getCalendarEntry(iso, fascia);
-    const hasCustom = Boolean(entry && String(entry.Modalità || '').trim());
-    const mode = hasCustom ? String(entry.Modalità).trim().toUpperCase() : DEFAULT_PLAN[fascia](dow);
-    const override = entry ? String(entry.Tema_Override || '').trim() : '';
-    return { mode, isDefault: !hasCustom, override };
-  }
-
-  function renderCalendar() {
-    const grid = document.getElementById('calGrid');
-    const strip = document.getElementById('topicStrip');
-    const ascStrip = document.getElementById('ascoltoStrip');
-    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
-    const todayISO = toLocalISO(new Date());
-
-    const divState = getQueueState(
-      todayISO,
-      SERA_TOPICS,
-      s => String(s.Categoria || '').trim().toLowerCase() === 'divagazione' ||
-           String(s.Fascia || '').trim().toLowerCase() === 'sera'
-    );
-    const ascState = getQueueState(todayISO, ASCOLTO_TOPICS, isPassiveSession);
-
-    strip.innerHTML = SERA_TOPICS.map((t, idx) => `
-      <span class="topic-pill ${idx === divState.nextIdx ? 'next' : ''}"
-            title="${idx === divState.nextIdx ? 'Prossima Divagazione in coda' : 'Ordine coda circolare'}">
-        ${idx + 1}. ${escapeHtml(t.name)}${idx === divState.nextIdx ? ' · NEXT' : ''}
-      </span>
-    `).join('');
-
-    ascStrip.innerHTML = ASCOLTO_TOPICS.map((t, idx) => `
-      <span class="topic-pill ${idx === ascState.nextIdx ? 'next-teal' : ''}"
-            title="${idx === ascState.nextIdx ? 'Prossimo Ascolto in coda' : 'Ordine coda circolare'}">
-        ${idx + 1}. ${escapeHtml(t.name)}${idx === ascState.nextIdx ? ' · NEXT' : ''}
-      </span>
-    `).join('');
-
-    let nextSeraIdx = divState.nextIdx;
-    let nextAscIdx = ascState.nextIdx;
-    let html = '';
-
-    for (let i = 0; i < 14; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const iso = toLocalISO(d);
-      const dow = d.getDay();
-      const isWeekend = dow === 0 || dow === 6;
-
-      // Hint coda Sera (9)
-      const seraInfo = getSlotInfo(iso, dow, 'Sera');
-      let seraHintHtml = '';
-      if (iso === todayISO && divState.todayDoneMateria) {
-        seraHintHtml = `<div class="cal-topic-hint done" title="${escapeHtml(divState.todayDoneMateria)}">✓ Sera fatta: ${escapeHtml(divState.todayDoneMateria)}</div>`;
-      } else if (seraInfo.override) {
-        seraHintHtml = `<div class="cal-topic-hint ov" title="${escapeHtml(seraInfo.override)}">Sera (override): ${escapeHtml(seraInfo.override)}</div>`;
-      } else if (seraInfo.mode === 'OFF') {
-        const queued = SERA_TOPICS[nextSeraIdx].name;
-        seraHintHtml = `<div class="cal-topic-hint paused" title="In pausa — prossimo in coda: ${escapeHtml(queued)}">Sera pausa (${nextSeraIdx + 1}/9): ${escapeHtml(queued)}</div>`;
-      } else {
-        const topic = SERA_TOPICS[nextSeraIdx].name;
-        seraHintHtml = `<div class="cal-topic-hint" title="Rotazione prevista ${nextSeraIdx + 1}/9: ${escapeHtml(topic)}">Sera (${nextSeraIdx + 1}/9): ${escapeHtml(topic)}</div>`;
-        nextSeraIdx = (nextSeraIdx + 1) % SERA_TOPICS.length;
-      }
-
-      // Hint coda Ascolto (7)
-      const ascInfo = getSlotInfo(iso, dow, 'Ascolto');
-      let ascHintHtml = '';
-      if (iso === todayISO && ascState.todayDoneMateria) {
-        ascHintHtml = `<div class="cal-topic-hint done last-hint" title="${escapeHtml(ascState.todayDoneMateria)}">✓ Ascolto fatto: ${escapeHtml(ascState.todayDoneMateria)}</div>`;
-      } else if (ascInfo.override) {
-        ascHintHtml = `<div class="cal-topic-hint ov last-hint" title="${escapeHtml(ascInfo.override)}">Gym (override): ${escapeHtml(ascInfo.override)}</div>`;
-      } else if (ascInfo.mode === 'OFF') {
-        const queued = ASCOLTO_TOPICS[nextAscIdx].name;
-        ascHintHtml = `<div class="cal-topic-hint paused last-hint" title="In pausa — prossimo in coda: ${escapeHtml(queued)}">Gym pausa (${nextAscIdx + 1}/7): ${escapeHtml(queued)}</div>`;
-      } else {
-        const topic = ASCOLTO_TOPICS[nextAscIdx].name;
-        ascHintHtml = `<div class="cal-topic-hint teal last-hint" title="Rotazione prevista ${nextAscIdx + 1}/7: ${escapeHtml(topic)}">Gym (${nextAscIdx + 1}/7): ${escapeHtml(topic)}</div>`;
-        nextAscIdx = (nextAscIdx + 1) % ASCOLTO_TOPICS.length;
-      }
-
-      const slotsHtml = SLOTS.map(fascia => {
-        const info = getSlotInfo(iso, dow, fascia);
-        const ovTitle = info.override ? `Tema: ${info.override}` : 'Imposta tema override';
-        const lblClass = fascia === 'Weekly' ? 'weekly-lbl' : (fascia === 'Ascolto' ? 'ascolto-lbl' : '');
-        return `
-          <div class="cal-slot">
-            <span class="slot-label ${lblClass}">${fascia}</span>
-            <div class="slot-actions">
-              <button class="ov-btn ${info.override ? 'has-ov' : ''}"
-                      data-action="override" data-date="${iso}" data-fascia="${fascia}" data-dow="${dow}"
-                      title="${escapeHtml(ovTitle)}">✎</button>
-              <button class="mode-btn mode-${escapeHtml(info.mode)} ${info.isDefault ? 'is-default' : ''}"
-                      data-action="mode" data-date="${iso}" data-fascia="${fascia}" data-dow="${dow}"
-                      title="${info.isDefault ? 'Default automatico (clicca per salvare nello Sheet)' : 'Salvato in Calendario_Piano'}">${escapeHtml(info.mode)}</button>
-            </div>
-          </div>
-          ${info.override ? `<div class="ov-tag" title="${escapeHtml(info.override)}">↳ ${escapeHtml(info.override)}</div>` : ''}
-        `;
-      }).join('');
-
-      html += `
-        <div class="cal-day ${iso === todayISO ? 'today' : ''}">
-          <div class="cal-day-header">
-            <span>${days[dow]} ${iso.slice(5)}</span>
-            ${iso === todayISO ? '<span class="badge b-blue">OGGI</span>' : (isWeekend ? '<span class="badge b-muted">WE</span>' : '')}
-          </div>
-          ${seraHintHtml}
-          ${ascHintHtml}
-          ${slotsHtml}
-        </div>
-      `;
-    }
-    grid.innerHTML = html;
-
-    grid.onclick = (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const { action, date, fascia, dow } = btn.dataset;
-      const dowNum = Number(dow);
-      if (action === 'mode') cycleMode(date, fascia, dowNum);
-      else if (action === 'override') editOverride(date, fascia, dowNum);
-    };
-  }
-
-  async function saveCalendarRow(date, fascia, modalita, override) {
-    const cfg = getConfig();
-    const existing = getCalendarEntry(date, fascia);
-    if (existing) {
-      existing.Modalità = modalita;
-      existing.Tema_Override = override;
-    } else {
-      state.calendario.push({ Data: date, Fascia: fascia, Modalità: modalita, Tema_Override: override });
-    }
-    renderCalendar();
-
-    try {
-      const res = await fetch(cfg.url, {
-        method: 'POST',
-        body: JSON.stringify({
-          token: cfg.token,
-          Data: date,
-          Fascia: fascia,
-          Modalità: modalita,
-          Tema_Override: override
-        })
-      });
-      const out = await res.json();
-      if (out.error) throw new Error(out.error);
-      showToast(`${date} · ${fascia} → ${modalita}${override ? ' (' + override + ')' : ''}`);
-    } catch (err) {
-      showToast('Errore salvataggio: ' + err.message, 3500);
-      loadData();
-    }
-  }
-
-  function cycleMode(date, fascia, dow) {
-    const info = getSlotInfo(date, dow, fascia);
-    const order = fascia === 'Ascolto' ? ['PASSIVA', 'OFF'] : ['LIVE', 'WRITTEN', 'OFF'];
-    const idx = order.indexOf(info.mode);
-    const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
-    saveCalendarRow(date, fascia, next, info.override);
-  }
-
-  function editOverride(date, fascia, dow) {
-    const info = getSlotInfo(date, dow, fascia);
-    const input = prompt(
-      `Tema_Override per ${date} · ${fascia} (stato attuale: ${info.mode}).\nLascia vuoto per tornare al tema standard:`,
-      info.override
-    );
-    if (input === null) return;
-    saveCalendarRow(date, fascia, info.mode, input.trim());
-  }
-
-  function renderGlossary() {
-    const q = document.getElementById('glossarySearch').value.toLowerCase();
-    const st = document.getElementById('glossaryStatus').value;
-    const rows = state.glossario.filter(g => {
-      const matchQ = !q ||
-        String(g.Termine || '').toLowerCase().includes(q) ||
-        String(g.Ambito || '').toLowerCase().includes(q) ||
-        String(g.Definizione || '').toLowerCase().includes(q);
-      const matchS = st === 'ALL' || String(g.Stato || '').trim() === st;
-      return matchQ && matchS;
-    });
-
-    const body = document.getElementById('glossaryBody');
-    if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="5" style="color:var(--muted);text-align:center;">Nessun termine trovato.</td></tr>`;
-      return;
-    }
-    body.innerHTML = rows.map(g => {
-      const stato = String(g.Stato || 'Nuova').trim();
-      const b = stato === 'Acquisita' ? 'b-green' : (stato === 'Ripassata' ? 'b-amber' : 'b-blue');
-      return `
-        <tr>
-          <td><strong>${escapeHtml(g.Termine)}</strong></td>
-          <td>${escapeHtml(g.Ambito || '')}</td>
-          <td class="mono" style="color:var(--muted);font-size:0.78rem;">${escapeHtml(g.Pronuncia || '')}</td>
-          <td>${escapeHtml(g.Definizione || '')}</td>
-          <td><span class="badge ${b}">${escapeHtml(stato)}</span></td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  init();
-</script>
-</body>
-</html>
+    const y = d.getFullYear
