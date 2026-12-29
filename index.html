@@ -50,6 +50,20 @@
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.primary:hover { filter: brightness(1.1); }
 
+    .error-banner {
+      background: rgba(239,68,68,0.14); border: 1px solid var(--red); color: #fecaca;
+      border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 0.85rem;
+    }
+    .error-banner strong { color: #fff; }
+    .error-banner .err-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .boot-box {
+      max-width: 560px; margin: 60px auto; background: var(--card);
+      border: 1px solid var(--border); border-radius: 14px; padding: 24px;
+      font-size: 0.9rem; color: var(--muted);
+    }
+    .boot-box strong { color: var(--text); display: block; margin-bottom: 6px; font-size: 1rem; }
+
     .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .card {
@@ -155,6 +169,12 @@
 </head>
 <body>
 <div class="container">
+  <!-- Visibile solo finché JS non parte o in caso di errore critico -->
+  <div id="bootBox" class="boot-box">
+    <strong>Inizializzazione ETHOS 27…</strong>
+    Se questo riquadro resta fermo o segnala un errore, apri gli Strumenti per sviluppatori (F12 → Console) e copia l'eventuale riga rossa.
+  </div>
+
   <!-- Setup Screen -->
   <div id="setupScreen" class="setup-box hidden">
     <h2>Connetti <span style="color:var(--accent)">ETHOS 27</span></h2>
@@ -178,6 +198,15 @@
         <button onclick="resetConfig()">⚙ Config API</button>
       </div>
     </header>
+
+    <!-- Banner errore persistente se la sync fallisce -->
+    <div id="apiErrorBanner" class="error-banner hidden">
+      <strong>Errore caricamento dati:</strong> <span id="apiErrorText"></span>
+      <div class="err-actions">
+        <button onclick="loadData()">↻ Riprova</button>
+        <button onclick="resetConfig()">⚙ Cambia URL / Token</button>
+      </div>
+    </div>
 
     <!-- KPI Row -->
     <div class="grid-kpi" id="kpiGrid"></div>
@@ -252,20 +281,37 @@
 <div id="toast" class="status-toast hidden"></div>
 
 <script>
-  let state = { sessioni: [], glossario: [], obiettivi: [], calendario: [] };
-  let trendChart = null, radarChart = null;
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('bootBox');
+    if (box) {
+      box.classList.remove('hidden');
+      box.innerHTML = '<strong>Errore JavaScript rilevato:</strong> ' +
+        String(e.message || 'Errore sconosciuto') +
+        (e.lineno ? ' (riga ' + e.lineno + ')' : '');
+    }
+  });
 
-  // Regole di default se la data non è salvata in Calendario_Piano (0=Dom ... 6=Sab).
-  // Per avere qualsiasi fascia spenta di default finché non la attivi tu, sostituisci con () => 'OFF'.
-  const DEFAULT_PLAN = {
-    Mattina: dow => (dow >= 1 && dow <= 4) ? 'LIVE' : 'OFF',
-    Sera:    dow => (dow >= 1 && dow <= 5) ? 'LIVE' : 'OFF',
-    Weekly:  () => 'OFF',
-    Ascolto: () => 'PASSIVA'
+  window.addEventListener('unhandledrejection', function (e) {
+    var box = document.getElementById('bootBox');
+    if (box && document.getElementById('dashboard').classList.contains('hidden') && document.getElementById('setupScreen').classList.contains('hidden')) {
+      box.classList.remove('hidden');
+      box.innerHTML = '<strong>Errore async rilevato:</strong> ' + String((e.reason && e.reason.message) || e.reason || 'Errore sconosciuto');
+    }
+  });
+
+  var state = { sessioni: [], glossario: [], obiettivi: [], calendario: [] };
+  var trendChart = null;
+  var radarChart = null;
+  var memoryConfig = { url: '', token: '' };
+
+  var DEFAULT_PLAN = {
+    Mattina: function (dow) { return (dow >= 1 && dow <= 4) ? 'LIVE' : 'OFF'; },
+    Sera:    function (dow) { return (dow >= 1 && dow <= 5) ? 'LIVE' : 'OFF'; },
+    Weekly:  function () { return 'OFF'; },
+    Ascolto: function () { return 'PASSIVA'; }
   };
 
-  // Coda circolare a 9 argomenti per le Divagazioni serali (sincronizzata con la tab Sessioni).
-  const SERA_TOPICS = [
+  var SERA_TOPICS = [
     { name: 'Geopolitica', keys: ['geopolit'] },
     { name: 'Scienze applicate', keys: ['scienze applicat', 'applied scien'] },
     { name: 'Evoluzione / Biologia evolutiva', keys: ['evoluz', 'biologia', 'evolution', 'biology'] },
@@ -277,8 +323,7 @@
     { name: 'Sistemi complessi & Teoria delle reti', keys: ['sistem', 'compless', 'reti', 'complex', 'network'] }
   ];
 
-  // Coda circolare a 7 argomenti per le lezioni passive Ascolto / Gym (sincronizzata con la tab Sessioni).
-  const ASCOLTO_TOPICS = [
+  var ASCOLTO_TOPICS = [
     { name: 'Storia antica', keys: ['storia antica', 'ancient history'] },
     { name: 'Critica letteraria', keys: ['critica letteraria', 'literary criticism', 'letteratur', 'literature'] },
     { name: 'Storia medioevale', keys: ['medioeval', 'medieval', 'middle ages'] },
@@ -288,25 +333,27 @@
     { name: 'Biografie di grandi personaggi', keys: ['biograf', 'biograph'] }
   ];
 
-  // Chiavi interne sul foglio (restano "Weekly" su Calendario_Piano per compatibilità col backend)
-  const SLOTS = ['Mattina', 'Sera', 'Weekly', 'Ascolto'];
-  const SLOT_LABELS = {
+  var SLOTS = ['Mattina', 'Sera', 'Weekly', 'Ascolto'];
+  var SLOT_LABELS = {
     Mattina: 'Mattina',
     Sera: 'Sera',
     Weekly: 'Ripasso voc./errori',
     Ascolto: 'Ascolto'
   };
-  const SLOT_TIMES = {
+  var SLOT_TIMES = {
     Mattina: '07:40',
     Sera: '18:30',
     Weekly: '08:00',
     Ascolto: '06:00'
   };
 
-  const scoreColor = v => v < 3.5 ? 'var(--red)' : (v < 4.2 ? 'var(--amber)' : 'var(--green)');
+  function scoreColor(v) {
+    return v < 3.5 ? 'var(--red)' : (v < 4.2 ? 'var(--amber)' : 'var(--green)');
+  }
 
   function escapeHtml(str) {
-    return String(str ?? '')
+    var safe = (str === null || typeof str === 'undefined') ? '' : str;
+    return String(safe)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -315,4 +362,558 @@
   }
 
   function toLocalISO(d) {
-    const y = d.getFullYear
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function parseScore(v) {
+    if (v === '' || v === null || typeof v === 'undefined') return null;
+    var n = Number(String(v).trim().replace(',', '.'));
+    return isNaN(n) || n <= 0 ? null : n;
+  }
+
+  function isPassiveSession(s) {
+    var cat = String(s.Categoria || '').trim().toLowerCase();
+    var fas = String(s.Fascia || '').trim().toLowerCase();
+    var mod = String(s['Modalità'] || '').trim().toLowerCase();
+    return cat === 'ascolto' || fas === 'ascolto' || mod === 'passiva';
+  }
+
+  function findTopicIndex(list, materia) {
+    var m = String(materia || '').trim().toLowerCase();
+    if (!m) return -1;
+    return list.findIndex(function (t) {
+      return t.keys.some(function (k) { return m.indexOf(k) !== -1; });
+    });
+  }
+
+  function getQueueState(todayISO, list, filterFn) {
+    var matched = state.sessioni
+      .map(function (s, idx) { return { s: s, idx: idx }; })
+      .filter(function (item) { return filterFn(item.s); })
+      .sort(function (a, b) {
+        var da = String(a.s.Data || '').trim().slice(0, 10);
+        var db = String(b.s.Data || '').trim().slice(0, 10);
+        if (da !== db) return da.localeCompare(db);
+        return a.idx - b.idx;
+      });
+
+    var lastMatchedIdx = -1;
+    var todayDoneMateria = null;
+    for (var i = 0; i < matched.length; i++) {
+      var s = matched[i].s;
+      var d = String(s.Data || '').trim().slice(0, 10);
+      var mat = String(s.Materia || '').trim();
+      var tIdx = findTopicIndex(list, mat);
+      if (tIdx >= 0) lastMatchedIdx = tIdx;
+      if (d === todayISO && mat) todayDoneMateria = mat;
+    }
+
+    return {
+      nextIdx: (lastMatchedIdx + 1) % list.length,
+      todayDoneMateria: todayDoneMateria
+    };
+  }
+
+  function showToast(msg, ms) {
+    if (typeof ms === 'undefined') ms = 2400;
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.classList.add('hidden'); }, ms);
+  }
+
+  function showApiError(msg) {
+    var b = document.getElementById('apiErrorBanner');
+    var tx = document.getElementById('apiErrorText');
+    if (!msg) {
+      b.classList.add('hidden');
+      tx.textContent = '';
+      return;
+    }
+    tx.textContent = msg;
+    b.classList.remove('hidden');
+  }
+
+  function getConfig() {
+    try {
+      return {
+        url: localStorage.getItem('ethos27_url') || memoryConfig.url || '',
+        token: localStorage.getItem('ethos27_token') || memoryConfig.token || ''
+      };
+    } catch (e) {
+      return { url: memoryConfig.url || '', token: memoryConfig.token || '' };
+    }
+  }
+
+  function saveConfig() {
+    var rawUrl = document.getElementById('apiUrlInput').value.trim();
+    var token = document.getElementById('apiTokenInput').value.trim();
+    var url = rawUrl.split('?')[0];
+    if (!url || !token) return showToast('Inserisci sia URL che token.');
+    memoryConfig = { url: url, token: token };
+    try {
+      localStorage.setItem('ethos27_url', url);
+      localStorage.setItem('ethos27_token', token);
+    } catch (e) {
+      showToast('Avviso: browser in modalità senza localStorage, config valida per questa sessione.', 3500);
+    }
+    init();
+  }
+
+  function resetConfig() {
+    memoryConfig = { url: '', token: '' };
+    try {
+      localStorage.removeItem('ethos27_url');
+      localStorage.removeItem('ethos27_token');
+    } catch (e) {}
+    showApiError('');
+    init();
+  }
+
+  async function init() {
+    document.getElementById('bootBox').classList.add('hidden');
+    var cfg = getConfig();
+    if (!cfg.url || !cfg.token) {
+      document.getElementById('setupScreen').classList.remove('hidden');
+      document.getElementById('dashboard').classList.add('hidden');
+      return;
+    }
+    document.getElementById('setupScreen').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+    await loadData();
+  }
+
+  async function loadData() {
+    var cfg = getConfig();
+    showApiError('');
+    showToast('Sincronizzazione in corso…', 1500);
+    try {
+      var sep = cfg.url.indexOf('?') === -1 ? '?' : '&';
+      var res = await fetch(cfg.url + sep + 'token=' + encodeURIComponent(cfg.token));
+      var raw = await res.text();
+      if (!res.ok) {
+        throw new Error('HTTP ' + res.status + ' dalla Web App Apps Script.');
+      }
+      var data;
+      try {
+        data = JSON.parse(raw);
+      } catch (parseErr) {
+        throw new Error('La Web App non ha restituito JSON valido (verifica URL /exec e permesso "Chi può accedere: Chiunque").');
+      }
+      if (data.error) throw new Error(data.error);
+
+      state = {
+        sessioni: Array.isArray(data.sessioni) ? data.sessioni : [],
+        glossario: Array.isArray(data.glossario) ? data.glossario : [],
+        obiettivi: Array.isArray(data.obiettivi) ? data.obiettivi : [],
+        calendario: Array.isArray(data.calendario) ? data.calendario : []
+      };
+
+      var activeCount = state.sessioni.filter(function (s) { return !isPassiveSession(s); }).length;
+      var passiveCount = state.sessioni.length - activeCount;
+      var dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString('it-IT') : 'adesso';
+      document.getElementById('lastUpdated').textContent = 'Ultimo sync: ' + dt + ' · ' + activeCount + ' attive · ' + passiveCount + ' ascolti';
+
+      renderKPIs();
+      renderCharts();
+      renderRedFlags();
+      renderCalendar();
+      renderGlossary();
+    } catch (err) {
+      document.getElementById('lastUpdated').textContent = 'Sincronizzazione fallita';
+      showApiError(err && err.message ? err.message : String(err));
+      showToast('Errore connessione API', 3500);
+    }
+  }
+
+  function getTarget(name, fallback) {
+    var row = state.obiettivi.find(function (o) { return String(o.Metrica) === name; });
+    return row ? (parseScore(row.Target) || fallback) : fallback;
+  }
+
+  function avg(arr) {
+    var nums = arr.map(parseScore).filter(function (n) { return n !== null; });
+    return nums.length ? nums.reduce(function (a, b) { return a + b; }, 0) / nums.length : 0;
+  }
+
+  function renderKPIs() {
+    var targetWords = getTarget('Parole_Acquisite', 250);
+    var targetWeekly = getTarget('Sessioni_Settimanali', 8);
+    var targetAscolto = getTarget('Ascolto_Settimanali', 3);
+    var targetScore = getTarget('Media_Voti_Executive', 4.2);
+
+    var activeSessions = state.sessioni.filter(function (s) { return !isPassiveSession(s); });
+    var passiveSessions = state.sessioni.filter(isPassiveSession);
+
+    var acquired = state.glossario.filter(function (g) { return String(g.Stato).trim() === 'Acquisita'; }).length;
+    var cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 6);
+    var cutoffISO = toLocalISO(cutoffDate);
+    var last7Active = activeSessions.filter(function (s) { return String(s.Data || '').trim().slice(0, 10) >= cutoffISO; }).length;
+    var last7Passive = passiveSessions.filter(function (s) { return String(s.Data || '').trim().slice(0, 10) >= cutoffISO; }).length;
+
+    var conc = avg(activeSessions.map(function (s) { return s.Conciseness; }));
+    var prec = avg(activeSessions.map(function (s) { return s.Precision; }));
+    var execVals = [conc, prec].filter(function (v) { return v > 0; });
+    var execAvg = execVals.length ? execVals.reduce(function (a, b) { return a + b; }, 0) / execVals.length : 0;
+
+    var coreCount = activeSessions.filter(function (s) { return String(s.Categoria).trim() === 'Core'; }).length;
+    var corePct = activeSessions.length ? Math.round((coreCount / activeSessions.length) * 100) : 0;
+
+    var kpis = [
+      {
+        label: 'Parole Acquisite',
+        val: acquired + ' / ' + targetWords,
+        sub: state.glossario.length + ' totali nel glossario',
+        pct: Math.min(100, Math.round((acquired / targetWords) * 100)),
+        color: 'var(--accent)'
+      },
+      {
+        label: 'Sessioni Attive (7 gg)',
+        val: last7Active + ' / ' + targetWeekly,
+        sub: last7Active >= targetWeekly ? 'Target attivo raggiunto' : 'Sotto soglia target',
+        pct: Math.min(100, Math.round((last7Active / targetWeekly) * 100)),
+        color: last7Active >= targetWeekly ? 'var(--green)' : 'var(--amber)'
+      },
+      {
+        label: 'Lezioni Ascolto (7 gg)',
+        val: last7Passive + ' / ' + targetAscolto,
+        sub: last7Passive >= targetAscolto ? 'Target gym raggiunto' : 'Mancano ' + Math.max(0, targetAscolto - last7Passive) + ' per il target',
+        pct: Math.min(100, Math.round((last7Passive / targetAscolto) * 100)),
+        color: last7Passive >= targetAscolto ? 'var(--teal)' : 'var(--amber)'
+      },
+      {
+        label: 'Media Executive (C+P)',
+        val: execAvg ? execAvg.toFixed(2) : '—',
+        sub: 'Target MIT/ETH: ' + targetScore,
+        pct: Math.min(100, Math.round((execAvg / 5) * 100)),
+        color: execAvg ? scoreColor(execAvg) : 'var(--muted)'
+      },
+      {
+        label: 'Bilanciamento Core',
+        val: corePct + '%',
+        sub: coreCount + ' Core · ' + (activeSessions.length - coreCount) + ' Divag./Review',
+        pct: corePct,
+        color: 'var(--purple)'
+      }
+    ];
+
+    document.getElementById('kpiGrid').innerHTML = kpis.map(function (k) {
+      return '<div class="card">' +
+        '<div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);">' + k.label + '</div>' +
+        '<div class="kpi-value mono" style="color:' + k.color + '">' + k.val + '</div>' +
+        '<div class="kpi-sub">' + k.sub + '</div>' +
+        '<div class="progress-bar"><div class="progress-fill" style="width:' + k.pct + '%;background:' + k.color + '"></div></div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function fasciaTag(f) {
+    var val = String(f || '').trim().toLowerCase();
+    if (val === 'mattina') return 'AM';
+    if (val === 'sera') return 'PM';
+    if (val === 'weekly') return 'WK';
+    if (val === 'ascolto') return 'AS';
+    return val.slice(0, 2).toUpperCase() || '—';
+  }
+
+  function renderCharts() {
+    if (typeof Chart === 'undefined') {
+      showToast('Chart.js non caricato (CDN bloccato/offline): grafici disabilitati.', 3500);
+      return;
+    }
+
+    var activeSessions = state.sessioni.filter(function (s) { return !isPassiveSession(s); });
+    var recent = activeSessions.slice(-15);
+    var labels = recent.map(function (s) { return String(s.Data || '').slice(5) + ' ' + fasciaTag(s.Fascia); });
+
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById('trendChart'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          { label: 'Conciseness', data: recent.map(function (s) { return parseScore(s.Conciseness); }), borderColor: '#3b82f6', tension: 0.3, spanGaps: true },
+          { label: 'Precision', data: recent.map(function (s) { return parseScore(s.Precision); }), borderColor: '#10b981', tension: 0.3, spanGaps: true },
+          { label: 'Naturalness', data: recent.map(function (s) { return parseScore(s.Naturalness); }), borderColor: '#f59e0b', tension: 0.3, spanGaps: true },
+          { label: 'Delivery/Style', data: recent.map(function (s) { return parseScore(s.Delivery_Style); }), borderColor: '#8b5cf6', tension: 0.3, spanGaps: true }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: { y: { min: 1, max: 5, grid: { color: '#262c38' } }, x: { grid: { display: false } } },
+        plugins: { legend: { labels: { color: '#9ca3af', boxWidth: 12 } } }
+      }
+    });
+
+    var last10 = activeSessions.slice(-10);
+    if (radarChart) radarChart.destroy();
+    radarChart = new Chart(document.getElementById('radarChart'), {
+      type: 'radar',
+      data: {
+        labels: ['Conciseness', 'Precision', 'Naturalness', 'Delivery/Style'],
+        datasets: [{
+          label: 'Media',
+          data: [
+            avg(last10.map(function (s) { return s.Conciseness; })),
+            avg(last10.map(function (s) { return s.Precision; })),
+            avg(last10.map(function (s) { return s.Naturalness; })),
+            avg(last10.map(function (s) { return s.Delivery_Style; }))
+          ],
+          backgroundColor: 'rgba(59,130,246,0.2)',
+          borderColor: '#3b82f6',
+          pointBackgroundColor: '#3b82f6'
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            min: 0, max: 5,
+            grid: { color: '#262c38' },
+            angleLines: { color: '#262c38' },
+            pointLabels: { color: '#f3f4f6' },
+            ticks: { display: false }
+          }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  function renderRedFlags() {
+    var flags = state.sessioni
+      .filter(function (s) { return !isPassiveSession(s); })
+      .slice(-6)
+      .reverse()
+      .filter(function (s) { return String(s.Errori_Ricorrenti || '').trim(); });
+    var el = document.getElementById('redFlagsList');
+    if (!flags.length) {
+      el.innerHTML = '<li style="border-left-color:var(--green);background:rgba(16,185,129,0.08);">Nessun errore registrato finora. Inizia a compilare la tab Sessioni!</li>';
+      return;
+    }
+    el.innerHTML = flags.map(function (f) {
+      return '<li><strong>' + escapeHtml(f.Data) + ' (' + escapeHtml(f.Materia || f.Categoria) + '):</strong> ' + escapeHtml(f.Errori_Ricorrenti) + '</li>';
+    }).join('');
+  }
+
+  function getCalendarEntry(iso, fascia) {
+    return state.calendario.find(function (c) {
+      return String(c.Data || '').trim().slice(0, 10) === iso &&
+        String(c.Fascia || '').trim().toLowerCase() === fascia.toLowerCase();
+    });
+  }
+
+  function getSlotInfo(iso, dow, fascia) {
+    var entry = getCalendarEntry(iso, fascia);
+    var hasCustom = Boolean(entry && String(entry['Modalità'] || '').trim());
+    var mode = hasCustom ? String(entry['Modalità']).trim().toUpperCase() : DEFAULT_PLAN[fascia](dow);
+    var override = entry ? String(entry.Tema_Override || '').trim() : '';
+    return { mode: mode, isDefault: !hasCustom, override: override };
+  }
+
+  function renderCalendar() {
+    var grid = document.getElementById('calGrid');
+    var strip = document.getElementById('topicStrip');
+    var ascStrip = document.getElementById('ascoltoStrip');
+    var days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    var todayISO = toLocalISO(new Date());
+
+    var divState = getQueueState(
+      todayISO,
+      SERA_TOPICS,
+      function (s) {
+        return String(s.Categoria || '').trim().toLowerCase() === 'divagazione' ||
+          String(s.Fascia || '').trim().toLowerCase() === 'sera';
+      }
+    );
+    var ascState = getQueueState(todayISO, ASCOLTO_TOPICS, isPassiveSession);
+
+    strip.innerHTML = SERA_TOPICS.map(function (t, idx) {
+      return '<span class="topic-pill ' + (idx === divState.nextIdx ? 'next' : '') + '"' +
+        ' title="' + (idx === divState.nextIdx ? 'Prossima Divagazione in coda' : 'Ordine coda circolare') + '">' +
+        (idx + 1) + '. ' + escapeHtml(t.name) + (idx === divState.nextIdx ? ' · NEXT' : '') +
+        '</span>';
+    }).join('');
+
+    ascStrip.innerHTML = ASCOLTO_TOPICS.map(function (t, idx) {
+      return '<span class="topic-pill ' + (idx === ascState.nextIdx ? 'next-teal' : '') + '"' +
+        ' title="' + (idx === ascState.nextIdx ? 'Prossimo Ascolto in coda' : 'Ordine coda circolare') + '">' +
+        (idx + 1) + '. ' + escapeHtml(t.name) + (idx === ascState.nextIdx ? ' · NEXT' : '') +
+        '</span>';
+    }).join('');
+
+    var nextSeraIdx = divState.nextIdx;
+    var nextAscIdx = ascState.nextIdx;
+    var html = '';
+
+    for (var i = 0; i < 14; i++) {
+      var d = new Date();
+      d.setDate(d.getDate() + i);
+      var iso = toLocalISO(d);
+      var dow = d.getDay();
+      var isWeekend = dow === 0 || dow === 6;
+
+      var seraInfo = getSlotInfo(iso, dow, 'Sera');
+      var seraHintHtml = '';
+      if (iso === todayISO && divState.todayDoneMateria) {
+        seraHintHtml = '<div class="cal-topic-hint done" title="' + escapeHtml(divState.todayDoneMateria) + '">✓ Sera fatta: ' + escapeHtml(divState.todayDoneMateria) + '</div>';
+      } else if (seraInfo.override) {
+        seraHintHtml = '<div class="cal-topic-hint ov" title="' + escapeHtml(seraInfo.override) + '">Sera (override): ' + escapeHtml(seraInfo.override) + '</div>';
+      } else if (seraInfo.mode === 'OFF') {
+        var queuedSera = SERA_TOPICS[nextSeraIdx].name;
+        seraHintHtml = '<div class="cal-topic-hint paused" title="In pausa — prossimo in coda: ' + escapeHtml(queuedSera) + '">Sera pausa (' + (nextSeraIdx + 1) + '/9): ' + escapeHtml(queuedSera) + '</div>';
+      } else {
+        var topicSera = SERA_TOPICS[nextSeraIdx].name;
+        seraHintHtml = '<div class="cal-topic-hint" title="Rotazione prevista ' + (nextSeraIdx + 1) + '/9: ' + escapeHtml(topicSera) + '">Sera (' + (nextSeraIdx + 1) + '/9): ' + escapeHtml(topicSera) + '</div>';
+        nextSeraIdx = (nextSeraIdx + 1) % SERA_TOPICS.length;
+      }
+
+      var ascInfo = getSlotInfo(iso, dow, 'Ascolto');
+      var ascHintHtml = '';
+      if (iso === todayISO && ascState.todayDoneMateria) {
+        ascHintHtml = '<div class="cal-topic-hint done last-hint" title="' + escapeHtml(ascState.todayDoneMateria) + '">✓ Ascolto fatto: ' + escapeHtml(ascState.todayDoneMateria) + '</div>';
+      } else if (ascInfo.override) {
+        ascHintHtml = '<div class="cal-topic-hint ov last-hint" title="' + escapeHtml(ascInfo.override) + '">Gym (override): ' + escapeHtml(ascInfo.override) + '</div>';
+      } else if (ascInfo.mode === 'OFF') {
+        var queuedAsc = ASCOLTO_TOPICS[nextAscIdx].name;
+        ascHintHtml = '<div class="cal-topic-hint paused last-hint" title="In pausa — prossimo in coda: ' + escapeHtml(queuedAsc) + '">Gym pausa (' + (nextAscIdx + 1) + '/7): ' + escapeHtml(queuedAsc) + '</div>';
+      } else {
+        var topicAsc = ASCOLTO_TOPICS[nextAscIdx].name;
+        ascHintHtml = '<div class="cal-topic-hint teal last-hint" title="Rotazione prevista ' + (nextAscIdx + 1) + '/7: ' + escapeHtml(topicAsc) + '">Gym (' + (nextAscIdx + 1) + '/7): ' + escapeHtml(topicAsc) + '</div>';
+        nextAscIdx = (nextAscIdx + 1) % ASCOLTO_TOPICS.length;
+      }
+
+      var slotsHtml = SLOTS.map(function (fascia) {
+        var info = getSlotInfo(iso, dow, fascia);
+        var label = SLOT_LABELS[fascia] || fascia;
+        var time = SLOT_TIMES[fascia] || '';
+        var ovTitle = info.override ? 'Tema: ' + info.override : 'Imposta tema override';
+        var lblClass = fascia === 'Weekly' ? 'weekly-lbl' : (fascia === 'Ascolto' ? 'ascolto-lbl' : '');
+        var lblTitle = fascia === 'Weekly' ? 'Orario: ' + time + ' · Chiave foglio: Weekly' : 'Orario: ' + time;
+        return '<div class="cal-slot">' +
+          '<span class="slot-label ' + lblClass + '" title="' + escapeHtml(lblTitle) + '">' + escapeHtml(label) + '</span>' +
+          '<div class="slot-actions">' +
+          '<button class="ov-btn ' + (info.override ? 'has-ov' : '') + '"' +
+          ' data-action="override" data-date="' + iso + '" data-fascia="' + fascia + '" data-dow="' + dow + '"' +
+          ' title="' + escapeHtml(ovTitle) + '">✎</button>' +
+          '<button class="mode-btn mode-' + escapeHtml(info.mode) + ' ' + (info.isDefault ? 'is-default' : '') + '"' +
+          ' data-action="mode" data-date="' + iso + '" data-fascia="' + fascia + '" data-dow="' + dow + '"' +
+          ' title="' + (info.isDefault ? 'Default automatico (clicca per salvare nello Sheet)' : 'Salvato in Calendario_Piano') + '">' + escapeHtml(info.mode) + '</button>' +
+          '</div></div>' +
+          (info.override ? '<div class="ov-tag" title="' + escapeHtml(info.override) + '">↳ ' + escapeHtml(info.override) + '</div>' : '');
+      }).join('');
+
+      html += '<div class="cal-day ' + (iso === todayISO ? 'today' : '') + '">' +
+        '<div class="cal-day-header">' +
+        '<span>' + days[dow] + ' ' + iso.slice(5) + '</span>' +
+        (iso === todayISO ? '<span class="badge b-blue">OGGI</span>' : (isWeekend ? '<span class="badge b-muted">WE</span>' : '')) +
+        '</div>' +
+        seraHintHtml +
+        ascHintHtml +
+        slotsHtml +
+        '</div>';
+    }
+    grid.innerHTML = html;
+
+    grid.onclick = function (e) {
+      var btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      var action = btn.dataset.action;
+      var date = btn.dataset.date;
+      var fascia = btn.dataset.fascia;
+      var dowNum = Number(btn.dataset.dow);
+      if (action === 'mode') cycleMode(date, fascia, dowNum);
+      else if (action === 'override') editOverride(date, fascia, dowNum);
+    };
+  }
+
+  async function saveCalendarRow(date, fascia, modalita, override) {
+    var cfg = getConfig();
+    var label = SLOT_LABELS[fascia] || fascia;
+    var existing = getCalendarEntry(date, fascia);
+    if (existing) {
+      existing['Modalità'] = modalita;
+      existing.Tema_Override = override;
+    } else {
+      state.calendario.push({ Data: date, Fascia: fascia, 'Modalità': modalita, Tema_Override: override });
+    }
+    renderCalendar();
+
+    try {
+      var res = await fetch(cfg.url, {
+        method: 'POST',
+        body: JSON.stringify({
+          token: cfg.token,
+          Data: date,
+          Fascia: fascia,
+          'Modalità': modalita,
+          Tema_Override: override
+        })
+      });
+      var out = await res.json();
+      if (out.error) throw new Error(out.error);
+      showToast(date + ' · ' + label + ' → ' + modalita + (override ? ' (' + override + ')' : ''));
+    } catch (err) {
+      showToast('Errore salvataggio: ' + err.message, 3500);
+      loadData();
+    }
+  }
+
+  function cycleMode(date, fascia, dow) {
+    var info = getSlotInfo(date, dow, fascia);
+    var order = fascia === 'Ascolto' ? ['PASSIVA', 'OFF'] : ['LIVE', 'WRITTEN', 'OFF'];
+    var idx = order.indexOf(info.mode);
+    var next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
+    saveCalendarRow(date, fascia, next, info.override);
+  }
+
+  function editOverride(date, fascia, dow) {
+    var info = getSlotInfo(date, dow, fascia);
+    var label = SLOT_LABELS[fascia] || fascia;
+    var input = prompt(
+      'Tema_Override per ' + date + ' · ' + label + ' (stato attuale: ' + info.mode + ').\nLascia vuoto per tornare al tema standard:',
+      info.override
+    );
+    if (input === null) return;
+    saveCalendarRow(date, fascia, info.mode, input.trim());
+  }
+
+  function renderGlossary() {
+    var q = document.getElementById('glossarySearch').value.toLowerCase();
+    var st = document.getElementById('glossaryStatus').value;
+    var rows = state.glossario.filter(function (g) {
+      var matchQ = !q ||
+        String(g.Termine || '').toLowerCase().indexOf(q) !== -1 ||
+        String(g.Ambito || '').toLowerCase().indexOf(q) !== -1 ||
+        String(g.Definizione || '').toLowerCase().indexOf(q) !== -1;
+      var matchS = st === 'ALL' || String(g.Stato || '').trim() === st;
+      return matchQ && matchS;
+    });
+
+    var body = document.getElementById('glossaryBody');
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;">Nessun termine trovato.</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (g) {
+      var stato = String(g.Stato || 'Nuova').trim();
+      var b = stato === 'Acquisita' ? 'b-green' : (stato === 'Ripassata' ? 'b-amber' : 'b-blue');
+      return '<tr>' +
+        '<td><strong>' + escapeHtml(g.Termine) + '</strong></td>' +
+        '<td>' + escapeHtml(g.Ambito || '') + '</td>' +
+        '<td class="mono" style="color:var(--muted);font-size:0.78rem;">' + escapeHtml(g.Pronuncia || '') + '</td>' +
+        '<td>' + escapeHtml(g.Definizione || '') + '</td>' +
+        '<td><span class="badge ' + b + '">' + escapeHtml(stato) + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  init();
+</script>
+</body>
+</html>
