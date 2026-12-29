@@ -59,7 +59,15 @@
       color: var(--muted); margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px;
       justify-content: space-between; align-items: center;
     }
-    .card-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 12px; }
+    .card-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 10px; }
+    .topic-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .topic-pill {
+      font-size: 0.7rem; padding: 3px 8px; border-radius: 99px;
+      background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .topic-pill.next {
+      background: rgba(59,130,246,0.16); border-color: var(--accent); color: var(--text); font-weight: 600;
+    }
     .kpi-value { font-size: 1.9rem; font-weight: 700; margin-bottom: 4px; }
     .kpi-sub { font-size: 0.78rem; color: var(--muted); }
     .progress-bar { width: 100%; height: 6px; background: var(--card-2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
@@ -86,13 +94,16 @@
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
-    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
     .cal-day {
       background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px;
     }
     .cal-day.today { border-color: var(--accent); }
     .cal-day-header { font-size: 0.82rem; font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
     .cal-topic-hint { font-size: 0.69rem; color: var(--muted); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-topic-hint.done { color: var(--green); }
+    .cal-topic-hint.paused { opacity: 0.72; font-style: italic; }
+    .cal-topic-hint.ov { color: var(--accent); }
     .cal-slot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.78rem; gap: 6px; }
     .slot-label { display: flex; align-items: center; gap: 5px; }
     .slot-label.weekly-lbl { color: #c4b5fd; font-weight: 600; }
@@ -179,8 +190,10 @@
       <h2>Calendario Interattivo (LIVE → WRITTEN → OFF)</h2>
       <p class="card-note">
         Tutte le tipologie (<strong>Mattina</strong>, <strong>Sera</strong>, <strong>Weekly</strong>) sono attivabili ogni giorno.
-        Bordo tratteggiato = default automatico · Bordo continuo = salvato in <span class="mono">Calendario_Piano</span> · Icona <strong>✎</strong> = imposta <span class="mono">Tema_Override</span>.
+        Bordo tratteggiato = default automatico · Bordo continuo = salvato in <span class="mono">Calendario_Piano</span> · Icona <strong>✎</strong> = <span class="mono">Tema_Override</span>.
+        La coda serale (9 argomenti) si mette in pausa sui giorni <strong>OFF</strong> o in override, così nessuna materia viene mai saltata.
       </p>
+      <div class="topic-strip" id="topicStrip"></div>
       <div class="cal-grid" id="calGrid"></div>
     </div>
 
@@ -223,22 +236,24 @@
   let trendChart = null, radarChart = null;
 
   // Regole di default se la data non è ancora in Calendario_Piano (0=Dom ... 6=Sab).
-  // Se preferisci tutto spento finché non lo accendi tu, cambia ogni funzione in: () => 'OFF'
   const DEFAULT_PLAN = {
     Mattina: dow => (dow >= 1 && dow <= 4) ? 'LIVE' : 'OFF',
     Sera:    dow => (dow >= 1 && dow <= 5) ? 'LIVE' : 'OFF',
     Weekly:  dow => (dow === 5) ? 'LIVE' : 'OFF'
   };
 
-  const SERA_TOPICS = {
-    0: 'Filosofia & Epistemologia',
-    1: 'Geopolitica',
-    2: 'Scienze applicate',
-    3: 'Evoluzione / Biologia',
-    4: 'Fisica moderna',
-    5: 'Sociologia',
-    6: 'Storia & Strategia'
-  };
+  // Coda circolare a 9 argomenti per le Divagazioni serali (sincronizzata con la tab Sessioni).
+  const SERA_TOPICS = [
+    { name: 'Geopolitica', keys: ['geopolit'] },
+    { name: 'Scienze applicate', keys: ['scienze applicat', 'applied scien'] },
+    { name: 'Evoluzione / Biologia evolutiva', keys: ['evoluz', 'biologia', 'evolution', 'biology'] },
+    { name: 'Fisica moderna', keys: ['fisica', 'physics', 'quantum', 'relativ'] },
+    { name: 'Sociologia', keys: ['sociolog'] },
+    { name: 'Storia & Strategia', keys: ['storia', 'strateg', 'history'] },
+    { name: 'Filosofia & Epistemologia', keys: ['filosof', 'epistemolog', 'philosoph'] },
+    { name: 'Psicologia cognitiva & Neuroscienze', keys: ['psicolog', 'neuroscien', 'cognitiv', 'psycholog', 'neuro'] },
+    { name: 'Sistemi complessi & Teoria delle reti', keys: ['sistem', 'compless', 'reti', 'complex', 'network'] }
+  ];
 
   const SLOTS = ['Mattina', 'Sera', 'Weekly'];
 
@@ -264,6 +279,42 @@
     if (v === '' || v === null || typeof v === 'undefined') return null;
     const n = Number(String(v).trim().replace(',', '.'));
     return isNaN(n) || n <= 0 ? null : n;
+  }
+
+  function findSeraTopicIndex(materia) {
+    const m = String(materia || '').trim().toLowerCase();
+    if (!m) return -1;
+    return SERA_TOPICS.findIndex(t => t.keys.some(k => m.includes(k)));
+  }
+
+  function getDivagazioneState(todayISO) {
+    const divs = state.sessioni
+      .map((s, idx) => ({ s, idx }))
+      .filter(({ s }) =>
+        String(s.Categoria || '').trim().toLowerCase() === 'divagazione' ||
+        String(s.Fascia || '').trim().toLowerCase() === 'sera'
+      )
+      .sort((a, b) => {
+        const da = String(a.s.Data || '').trim().slice(0, 10);
+        const db = String(b.s.Data || '').trim().slice(0, 10);
+        if (da !== db) return da.localeCompare(db);
+        return a.idx - b.idx;
+      });
+
+    let lastMatchedIdx = -1;
+    let todayDoneMateria = null;
+    for (const { s } of divs) {
+      const d = String(s.Data || '').trim().slice(0, 10);
+      const mat = String(s.Materia || '').trim();
+      const tIdx = findSeraTopicIndex(mat);
+      if (tIdx >= 0) lastMatchedIdx = tIdx;
+      if (d === todayISO && mat) todayDoneMateria = mat;
+    }
+
+    return {
+      nextIdx: (lastMatchedIdx + 1) % SERA_TOPICS.length,
+      todayDoneMateria
+    };
   }
 
   function showToast(msg, ms = 2400) {
@@ -498,8 +549,19 @@
 
   function renderCalendar() {
     const grid = document.getElementById('calGrid');
+    const strip = document.getElementById('topicStrip');
     const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
     const todayISO = toLocalISO(new Date());
+    const divState = getDivagazioneState(todayISO);
+
+    strip.innerHTML = SERA_TOPICS.map((t, idx) => `
+      <span class="topic-pill ${idx === divState.nextIdx ? 'next' : ''}"
+            title="${idx === divState.nextIdx ? 'Prossima Divagazione in coda' : 'Ordine coda circolare'}">
+        ${idx + 1}. ${escapeHtml(t.name)}${idx === divState.nextIdx ? ' · NEXT' : ''}
+      </span>
+    `).join('');
+
+    let nextSeraIdx = divState.nextIdx;
     let html = '';
 
     for (let i = 0; i < 14; i++) {
@@ -508,6 +570,21 @@
       const iso = toLocalISO(d);
       const dow = d.getDay();
       const isWeekend = dow === 0 || dow === 6;
+
+      const seraInfo = getSlotInfo(iso, dow, 'Sera');
+      let seraHintHtml = '';
+      if (iso === todayISO && divState.todayDoneMateria) {
+        seraHintHtml = `<div class="cal-topic-hint done" title="${escapeHtml(divState.todayDoneMateria)}">✓ Sera fatta: ${escapeHtml(divState.todayDoneMateria)}</div>`;
+      } else if (seraInfo.override) {
+        seraHintHtml = `<div class="cal-topic-hint ov" title="${escapeHtml(seraInfo.override)}">Sera (override): ${escapeHtml(seraInfo.override)}</div>`;
+      } else if (seraInfo.mode === 'OFF') {
+        const queued = SERA_TOPICS[nextSeraIdx].name;
+        seraHintHtml = `<div class="cal-topic-hint paused" title="In pausa — prossimo in coda: ${escapeHtml(queued)}">In coda (${nextSeraIdx + 1}/9): ${escapeHtml(queued)}</div>`;
+      } else {
+        const topic = SERA_TOPICS[nextSeraIdx].name;
+        seraHintHtml = `<div class="cal-topic-hint" title="Rotazione prevista ${nextSeraIdx + 1}/9: ${escapeHtml(topic)}">Sera (${nextSeraIdx + 1}/9): ${escapeHtml(topic)}</div>`;
+        nextSeraIdx = (nextSeraIdx + 1) % SERA_TOPICS.length;
+      }
 
       const slotsHtml = SLOTS.map(fascia => {
         const info = getSlotInfo(iso, dow, fascia);
@@ -534,7 +611,7 @@
             <span>${days[dow]} ${iso.slice(5)}</span>
             ${iso === todayISO ? '<span class="badge b-blue">OGGI</span>' : (isWeekend ? '<span class="badge b-muted">WE</span>' : '')}
           </div>
-          <div class="cal-topic-hint" title="Tema serale standard">Sera: ${escapeHtml(SERA_TOPICS[dow])}</div>
+          ${seraHintHtml}
           ${slotsHtml}
         </div>
       `;
@@ -596,7 +673,7 @@
       `Tema_Override per ${date} · ${fascia} (stato attuale: ${info.mode}).\nLascia vuoto per tornare al tema standard:`,
       info.override
     );
-    if (input === null) return; // Annullato
+    if (input === null) return;
     saveCalendarRow(date, fascia, info.mode, input.trim());
   }
 
